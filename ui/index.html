@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COWBOY BEBOP · 1-BIT 滤镜</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <span class="dot"></span>
+    <b>1-BIT</b><span class="sub">/ COWBOY BEBOP 滤镜</span>
+  </div>
+  <div class="bar-right">
+    <span id="stat" class="stat"></span>
+    <button id="btnExport" class="btn primary" disabled>导出原尺寸</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ============ 控制面板 ============ -->
+  <aside class="panel" id="panel">
+
+    <section class="grp">
+      <h3>图片</h3>
+      <div id="drop" class="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <div class="drop-in">
+          <div class="drop-ico">＋</div>
+          <p>拖入图片 / 点击选择</p>
+          <small>也可以直接 Ctrl+V 粘贴</small>
+        </div>
+      </div>
+      <div id="samples" class="samples"></div>
+    </section>
+
+    <section class="grp">
+      <h3>风格</h3>
+      <div id="styles" class="chips"></div>
+      <div id="presetRow" class="row">
+        <label>预设</label>
+        <div id="presets" class="chips small"></div>
+      </div>
+      <div id="invertRow" class="row">
+        <label>反相</label>
+        <button id="btnInvert" class="toggle" title="交换上色与留黑（亮背景图常见需要）">
+          <i></i><span>关</span>
+        </button>
+        <em class="note">亮背景 / 剪影图试试打开</em>
+      </div>
+    </section>
+
+    <section class="grp">
+      <h3>纯色</h3>
+      <div id="swatches" class="swatches"></div>
+      <div class="row colorrow">
+        <label>自定义</label>
+        <input type="color" id="colorPick" value="#e46c34">
+        <code id="colorHex">#e46c34</code>
+      </div>
+    </section>
+
+    <section class="grp">
+      <h3>参数</h3>
+      <div id="sliders"></div>
+      <button id="btnReset" class="btn tiny">恢复预设默认值</button>
+    </section>
+
+  </aside>
+
+  <!-- ============ 预览 ============ -->
+  <section class="stage">
+    <div class="stage-bar">
+      <div class="seg" id="viewSeg">
+        <button data-view="out" class="on">结果</button>
+        <button data-view="split">对比</button>
+        <button data-view="src">原图</button>
+      </div>
+      <div class="stage-info">
+        <span id="dims">—</span>
+        <span id="darkInfo"></span>
+      </div>
+    </div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="empty" id="empty">
+        <p>还没有图片</p>
+        <small>左边拖一张进来，或点一张样片</small>
+      </div>
+      <div class="cmp" id="cmp" hidden>
+        <img id="imgSrc" alt="原图">
+        <img id="imgOut" alt="结果">
+        <div class="divider" id="divider"><i></i></div>
+      </div>
+      <img id="imgSolo" alt="结果" hidden>
+      <div class="busy" id="busy" hidden><span></span></div>
+    </div>
+
+    <p class="hint">
+      拖中间的分隔线可以左右对比。参数改动会自动重算。
+    </p>
+  </section>
+
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

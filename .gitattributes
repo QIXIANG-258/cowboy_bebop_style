@@ -1,0 +1,14 @@
+# 默认按文本处理，入库时统一成 LF
+* text=auto eol=lf
+
+# Windows 批处理：GBK 编码 + CRLF，绝对不能做任何换行/编码转换
+*.bat -text
+*.cmd -text
+
+# 二进制资源
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.gif binary
+*.webp binary
