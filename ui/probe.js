@@ -460,6 +460,152 @@ async function settle(cdp, expr, label, timeout = 15000) {
       '切回结果视图后对比层真正消失（几何宽度为 0）', hiddenOk);
     ok(hiddenOk.soloVisible, '结果视图显示单张大图', hiddenOk);
 
+    /* ---- 回归：分隔线必须和「画面真正变化的位置」重合 ----
+       旧实现把 clip-path 挂在铺满画布的 img 上（百分比相对画布），
+       分隔线也按画布算 —— 但图片是 object-fit:contain 居中的，
+       竖图时图片比画布窄一大截，于是分隔线和变化边界错开几十像素。
+       这里先切一张竖图（图片盒子必然比画布窄，旧实现才会露馅），
+       再拿真实截图找「横向差异最大的一列」，跟分隔线位置比。 */
+    console.log('\n[6a] 分隔线与画面边界是否同步');
+    {
+      // 切到竖图 cat_01（索引 3）
+      const sb = await cdp.ev(`
+        const b = document.querySelectorAll('#samples button')[3];
+        b.scrollIntoView({block:'center', behavior:'instant'});
+        const r = b.getBoundingClientRect();
+        return {x: r.left+r.width/2, y: r.top+r.height/2};`);
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mousePressed', x: sb.x, y: sb.y, button: 'left', clickCount: 1 });
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mouseReleased', x: sb.x, y: sb.y, button: 'left', clickCount: 1 });
+      await waitFor(cdp, `
+        const im = document.querySelector('#imgSolo');
+        const want = document.querySelectorAll('#samples button')[3];
+        return want.classList.contains('on');`, '切到竖图样片');
+      await waitFor(cdp, `document.querySelector('#busy').classList.contains('on') === false`,
+        '竖图重算结束');
+      await settle(cdp, `return document.querySelector('#imgOut').src.length`, '竖图结果');
+
+      // 进对比视图
+      const sv = await cdp.ev(`
+        const b = document.querySelector('#viewSeg button[data-view="split"]');
+        const r = b.getBoundingClientRect();
+        return {x: r.left+r.width/2, y: r.top+r.height/2};`);
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mousePressed', x: sv.x, y: sv.y, button: 'left', clickCount: 1 });
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mouseReleased', x: sv.x, y: sv.y, button: 'left', clickCount: 1 });
+      await waitFor(cdp, `document.querySelector('#cmp').hidden === false`, '竖图对比层出现');
+
+      /* 参照盒子一律取 #imgOut 自己的包围盒 —— clip-path 的百分比就是相对它算的，
+         所以「分隔线该在哪」有唯一正确答案。不要依赖 #cmpBox 这类只有修复版才有的
+         元素：判据挂在新加的结构上，旧代码一跑就崩，等于测不出旧 bug。 */
+      const geo0 = await cdp.ev(`
+        const d = document.querySelector('#divider');
+        const im = document.querySelector('#imgOut');
+        const w = document.querySelector('#canvasWrap');
+        const rb = im.getBoundingClientRect();
+        const rw = w.getBoundingClientRect();
+        const r = d.getBoundingClientRect();
+        return {boxL: rb.left, boxW: rb.width, boxH: rb.height,
+                wrapL: rw.left, wrapW: rw.width, wrapT: rw.top, wrapH: rw.height,
+                divX: r.left + r.width/2,
+                split: parseFloat(d.style.left) || 50};`);
+      ok(geo0.boxW < geo0.wrapW - 20,
+        `竖图的实际图片盒子比画布窄（这正是旧实现错位的条件）${Math.round(geo0.boxW)} < ${Math.round(geo0.wrapW)}`,
+        geo0);
+
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mouseMoved', x: geo0.divX, y: geo0.wrapT + geo0.wrapH/2 });
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mousePressed', x: geo0.divX, y: geo0.wrapT + geo0.wrapH/2,
+          button: 'left', buttons: 1, clickCount: 1 });
+      const targetX = geo0.boxL + geo0.boxW * 0.40;
+      for (let i = 1; i <= 5; i++) {
+        const x = geo0.divX + (targetX - geo0.divX) * i / 5;
+        await cdp.send('Input.dispatchMouseEvent',
+          { type: 'mouseMoved', x, y: geo0.wrapT + geo0.wrapH/2, button: 'left', buttons: 1 });
+        await sleep(30);
+      }
+      await cdp.send('Input.dispatchMouseEvent',
+        { type: 'mouseReleased', x: targetX, y: geo0.wrapT + geo0.wrapH/2,
+          button: 'left', buttons: 0, clickCount: 1 });
+      await sleep(200);
+
+      const geo1 = await cdp.ev(`
+        const d = document.querySelector('#divider');
+        const im = document.querySelector('#imgOut');
+        const w = document.querySelector('#canvasWrap');
+        const rb = im.getBoundingClientRect();
+        const rw = w.getBoundingClientRect();
+        const r = d.getBoundingClientRect();
+        return {boxL: rb.left, boxW: rb.width,
+                wrapL: rw.left, wrapW: rw.width, wrapT: rw.top, wrapH: rw.height,
+                divX: r.left + r.width/2,
+                split: parseFloat(d.style.left) || 50,
+                clip: im.style.clipPath};`);
+
+      // 几何：分隔线中心 == 图片盒子左边 + split% * 盒子宽
+      const geoWant = geo1.boxL + geo1.boxW * geo1.split / 100;
+      const geoErr = Math.abs(geo1.divX - geoWant);
+      ok(geoErr <= 3,
+        `分隔线落在图片盒子内 ${geo1.split}% 处（误差 ${geoErr.toFixed(1)}px）`,
+        { divX: geo1.divX, geoWant: Math.round(geoWant) });
+
+      // 反证：如果还按旧办法（百分比相对画布）算，会差多少
+      const oldWay = geo1.wrapL + geo1.wrapW * geo1.split / 100;
+      ok(Math.abs(oldWay - geoWant) > 15,
+        `若按画布算会错开 ${Math.round(Math.abs(oldWay - geoWant))}px —— 该判据确实能咬住旧 bug`,
+        { oldWay: Math.round(oldWay), geoWant: Math.round(geoWant) });
+
+      // 真像素：截图 -> 找横向差异最大的列 -> 与分隔线比
+      const shot2 = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      const shotPath = path.join(OUT, 'split.png');
+      fs.writeFileSync(shotPath, Buffer.from(shot2.data, 'base64'));
+      let pix = null;
+      try {
+        const { execFileSync } = require('child_process');
+        const pyOut = execFileSync('python', ['-c', `
+import json, sys
+import numpy as np
+from PIL import Image
+p, x0, y0, x1, y1, divx = sys.argv[1], *map(float, sys.argv[2:7])
+a = np.asarray(Image.open(p).convert('RGB')).astype(np.int16)
+h, w = a.shape[:2]
+x0, x1 = max(0, int(x0)), min(w, int(x1))
+y0, y1 = max(0, int(y0)), min(h, int(y1))
+# 只取图片竖直方向的中段，避开上下留白
+ym = (y0 + y1) // 2
+band = max(1, (y1 - y0) // 8)
+rows = a[max(0, ym - band):min(h, ym + band), x0:x1]
+if rows.shape[0] == 0:
+    print(json.dumps({'ok': False, 'err': 'empty band'})); sys.exit()
+d = np.abs(np.diff(rows, axis=1)).mean(axis=(0, 2))
+# 找出差异最大的列（±3 做平滑，避免孤立噪点）
+k = np.ones(5) / 5.0
+ds = np.convolve(d, k, mode='same')
+i = int(ds.argmax())
+print(json.dumps({'ok': True, 'boundaryX': x0 + i, 'peak': float(ds[i]),
+                  'divX': divx, 'delta': abs(x0 + i - divx)}))
+`, shotPath, String(geo1.boxL), String(geo1.wrapT),
+           String(geo1.boxL + geo1.boxW), String(geo1.wrapT + geo1.wrapH),
+           String(geo1.divX)], { encoding: 'utf8' });
+        pix = JSON.parse(pyOut.trim().split('\n').pop());
+      } catch (e) { pix = { ok: false, err: String(e.message) }; }
+
+      ok(pix && pix.ok, '截图分析成功', pix);
+      if (pix && pix.ok) {
+        ok(pix.delta <= 10,
+          `画面真正变化的列与分隔线重合（偏差 ${pix.delta.toFixed(1)}px）`, pix);
+      }
+
+      // 回结果视图，供后续用例继续
+      await cdp.ev(`
+        document.querySelector('#viewSeg button[data-view="out"]').click();
+        return 1;`);
+      await sleep(120);
+    }
+
     console.log('\n[6b] 反相开关');
     // 回到 line 风格（此时已经是），确保按钮可用
     const invBefore = await cdp.ev(`
@@ -574,6 +720,33 @@ im.save(r'${testImg}')
     // 480x360 的图，max_side=1000 不缩，宽应约等于 480
     ok(Math.abs(upInfo.w - 480) <= 2,
       `上传图按原尺寸渲染（期望宽 480，实得 ${upInfo.w}）`, upInfo);
+
+    /* 回归：导入外部图片后，侧栏「图片」区必须变成当前图的缩略卡片。
+       旧实现里侧栏永远是「拖入图片 / 点击选择」，导完根本看不出有没有进去。 */
+    /* 全部按「元素不存在就是 FAIL」写，不能让探针崩在 null 上 ——
+       否则拿旧代码一跑就抛异常，等于这个判据根本没测过。 */
+    const side = await cdp.ev(`
+      const q = s => document.querySelector(s);
+      const drop = q('#drop'), prev = q('#dropPrev'), empty = q('#dropEmpty'),
+            th = q('#dropThumb'), nm = q('#dropName'), tg = q('#dropTag');
+      return {
+        has: !!(drop && drop.classList.contains('has')),
+        hasPrev: !!prev, hasEmpty: !!empty, hasThumb: !!th,
+        prevShown: !!(prev && !prev.hidden),
+        emptyShown: !!(empty && !empty.hidden),
+        thumbLoaded: !!(th && th.src && th.complete && th.naturalWidth > 0),
+        name: nm ? nm.textContent : null,
+        tag: tg ? tg.textContent : null,
+      };`);
+    ok(side.prevShown && !side.emptyShown,
+      '导入后侧栏换成当前图片卡片（空态虚线框退场）', side);
+    ok(side.thumbLoaded, '侧栏缩略图真实加载', side);
+    ok(side.name === path.basename(testImg),
+      `侧栏显示导入的文件名 ${side.name}`, side);
+    ok(side.tag === '导入', `侧栏角标标为「导入」（实得 ${side.tag}）`, side);
+
+    const dropShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(OUT, 'sidebar.png'), Buffer.from(dropShot.data, 'base64'));
 
     const upColors = await readColors(cdp);
     ok(upColors.length === 2, `上传图输出 2 色（实测 ${upColors.length}）`, upColors);

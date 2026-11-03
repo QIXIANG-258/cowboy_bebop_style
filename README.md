@@ -188,6 +188,10 @@ opencv-python-headless，**不需要 Node，也没有前端构建步骤**。
 
 ![界面](docs/screenshot.jpg)
 
+对比视图：中间的分隔线可以左右拖，松手后自动重算。
+
+![对比视图](docs/split.jpg)
+
 细节和验收方法见 [ui/README.md](ui/README.md)。
 
 ---

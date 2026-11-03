@@ -20,6 +20,9 @@ const state = {
   view: 'out',
   seq: 0,            // 请求序号，丢弃过期响应
   busy: 0,
+  custom: false,     // 当前图是导入的还是样片（侧栏角标用）
+  imgW: 0, imgH: 0,  // 原图像素尺寸（对比层按它算图片盒子）
+  name: '',          // 当前图片名，显示在侧栏
 };
 
 /* 哪些风格支持反相（引擎侧有 -reverse 分支） */
@@ -183,7 +186,7 @@ function showStage() {
   if (!split && has) {
     $('#imgSolo').src = state.view === 'src' ? state.src : state.out;
   }
-  if (split) setSplit(splitPct);
+  if (split) { syncCmpBox(); setSplit(splitPct); }
 }
 
 /* ------------------------------------------------------------
@@ -199,6 +202,8 @@ async function loadFile(file) {
     headers: { 'Content-Type': 'application/octet-stream' },
     body: raw,
   });
+  d.name = file.name || '粘贴的图片';
+  state.custom = true;
   applyImage(d);
   $$('#samples button').forEach(b => b.classList.remove('on'));
   await doRender();
@@ -213,6 +218,8 @@ async function loadSample(name, btn) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   });
+  d.name = d.name || name;
+  state.custom = false;
   applyImage(d);
   await doRender();
 }
@@ -221,6 +228,9 @@ function applyImage(d) {
   state.id = d.id;
   state.src = d.src;
   state.out = '';
+  state.imgW = d.w || 0;
+  state.imgH = d.h || 0;
+  if (d.name) state.name = d.name;
   window.__lastId = d.id;          // 给验收探针读，便于直测导出接口
   $('#imgSrc').src = d.src;
   $('#imgSolo').hidden = true;
@@ -228,6 +238,24 @@ function applyImage(d) {
   $('#empty').hidden = true;
   $('#dims').textContent = d.w + ' × ' + d.h;
   $('#darkInfo').textContent = '';
+  syncDrop();
+  syncCmpBox();
+}
+
+/* 侧栏「图片」区：载入前是虚线拖放框，载入后换成当前图的缩略卡片。
+   早期这里永远是「拖入图片 / 点击选择」，导入外部图片后侧栏毫无反应 ——
+   用户看不出自己导的图到底进去了没有。 */
+function syncDrop() {
+  const drop = $('#drop');
+  const has = !!state.id;
+  drop.classList.toggle('has', has);
+  $('#dropEmpty').hidden = has;
+  $('#dropPrev').hidden = !has;
+  if (!has) return;
+  $('#dropThumb').src = state.src;
+  $('#dropName').textContent = state.name || '未命名';
+  $('#dropName').title = state.name || '';
+  $('#dropTag').textContent = state.custom ? '导入' : '样片';
 }
 
 /* ------------------------------------------------------------
@@ -378,18 +406,45 @@ function setColor(rgb) {
 let splitPct = 50;
 const wrapEl = $('#canvasWrap');
 
+/* 对比层的图片盒子尺寸。
+   clip-path 的百分比是相对「图片自己的盒子」算的，分隔线百分比是相对父盒子算的。
+   只要两个盒子不是同一个，竖图（图片比画布窄很多）一拖就会错开 ——
+   这就是「分隔线和变化边界不同步」的根因。
+   所以这里按原图比例算出一个刚好装下图片的 .cmp-box，
+   让 img、分隔线都住在这个盒子里，百分比天然一致。 */
+function syncCmpBox() {
+  const box = $('#cmpBox');
+  const w = wrapEl.clientWidth, h = wrapEl.clientHeight;
+  if (!w || !h || !state.imgW || !state.imgH) {
+    box.style.width = w ? w + 'px' : '';
+    box.style.height = h ? h + 'px' : '';
+    return;
+  }
+  const a = state.imgW / state.imgH;
+  let bw = w, bh = w / a;
+  if (bh > h) { bh = h; bw = h * a; }
+  box.style.width = Math.round(bw) + 'px';
+  box.style.height = Math.round(bh) + 'px';
+}
+
 function setSplit(pct) {
   splitPct = Math.max(0, Math.min(100, pct));
+  syncCmpBox();
   $('#imgOut').style.clipPath = 'inset(0 0 0 ' + splitPct + '%)';
   $('#divider').style.left = splitPct + '%';
 }
+
+/* 窗口尺寸一变，图片盒子要重算，否则分隔线又跟图片脱钩 */
+window.addEventListener('resize', () => { if (state.view === 'split') syncCmpBox(); });
 
 function initSplit() {
   const div = $('#divider');
   let dragging = false;
 
+  /* 鼠标位置必须换算到「图片盒子」上，而不是整个画布：
+     图片盒子居中且可能比画布窄，拿画布算会让分隔线追不上鼠标。 */
   const pct = e => {
-    const r = wrapEl.getBoundingClientRect();
+    const r = $('#cmpBox').getBoundingClientRect();
     return ((e.clientX - r.left) / r.width) * 100;
   };
 

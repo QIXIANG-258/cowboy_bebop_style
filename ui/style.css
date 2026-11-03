@@ -61,6 +61,25 @@ body{
 .drop-ico{font-size:20px;color:var(--dim);line-height:1}
 .drop p{margin:6px 0 2px;font-size:13px}
 .drop small{color:var(--dim);font-size:11px}
+/* 载入图片后，拖放区变成「当前图片」卡片：
+   原来这里永远只写着「拖入图片」，导入外部图片后侧栏看不出任何变化。 */
+.drop.has{border-style:solid;border-color:#33333b;padding:9px}
+.drop.has:hover,.drop.has.over{border-color:var(--accent)}
+.drop-prev{display:flex;align-items:center;gap:10px;text-align:left}
+.drop-prev img{
+  width:54px;height:54px;object-fit:cover;border-radius:5px;flex:0 0 auto;
+  border:1px solid var(--line);background:#000;
+}
+.drop-meta{display:flex;flex-direction:column;gap:1px;min-width:0}
+.drop-meta .tag{
+  font-size:9px;letter-spacing:.14em;color:var(--accent);text-transform:uppercase;
+}
+.drop-meta b{
+  font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;
+}
+.drop-meta small{color:var(--dim);font-size:10.5px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
 
 .samples{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px}
 .samples button{
@@ -180,12 +199,14 @@ body{
 .empty small{font-size:11.5px}
 
 /* 对比模式 */
+/* 对比模式：.cmp 铺满画布，真正承载图片的是里面按比例算出来的 .cmp-box。
+   早期把 clip-path 直接挂在铺满画布的 img 上、把分隔线百分比算在画布上，
+   两者参照的盒子不一样 —— 竖图时图片比画布窄一大截，一拖就错位。
+   现在分隔线的 left% 和 clip-path 的 % 都是相对 .cmp-box 的，天然同步。 */
 .cmp{position:relative;width:100%;height:100%;display:flex;
-  align-items:center;justify-content:center}
-.cmp img{
-  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-  max-width:100%;max-height:100%;object-fit:contain;
-}
+  align-items:center;justify-content:center;overflow:hidden}
+.cmp-box{position:relative;overflow:hidden}
+.cmp-box img{position:absolute;inset:0;width:100%;height:100%;display:block}
 #imgOut{clip-path:inset(0 0 0 50%)}
 .divider{
   position:absolute;top:0;bottom:0;left:50%;width:2px;

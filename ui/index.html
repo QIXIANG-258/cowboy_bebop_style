@@ -28,10 +28,18 @@
       <h3>图片</h3>
       <div id="drop" class="drop">
         <input type="file" id="file" accept="image/*" hidden>
-        <div class="drop-in">
+        <div class="drop-in" id="dropEmpty">
           <div class="drop-ico">＋</div>
           <p>拖入图片 / 点击选择</p>
           <small>也可以直接 Ctrl+V 粘贴</small>
+        </div>
+        <div class="drop-prev" id="dropPrev" hidden>
+          <img id="dropThumb" alt="当前图片">
+          <div class="drop-meta">
+            <span class="tag" id="dropTag">当前</span>
+            <b id="dropName">—</b>
+            <small>点击更换 · 拖入可替换</small>
+          </div>
         </div>
       </div>
       <div id="samples" class="samples"></div>
@@ -91,9 +99,11 @@
         <small>左边拖一张进来，或点一张样片</small>
       </div>
       <div class="cmp" id="cmp" hidden>
-        <img id="imgSrc" alt="原图">
-        <img id="imgOut" alt="结果">
-        <div class="divider" id="divider"><i></i></div>
+        <div class="cmp-box" id="cmpBox">
+          <img id="imgSrc" alt="原图">
+          <img id="imgOut" alt="结果">
+          <div class="divider" id="divider"><i></i></div>
+        </div>
       </div>
       <img id="imgSolo" alt="结果" hidden>
       <div class="busy" id="busy" hidden><span></span></div>
