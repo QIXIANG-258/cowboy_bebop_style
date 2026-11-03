@@ -35,7 +35,7 @@ python ui/server.py --no-open    # 不开浏览器
 
 所以架构是：**本地 HTTP 服务 + 静态前端**，`/api/render` 收参数返回 PNG 的 base64。
 
-## 六个踩过的坑
+## 九个踩过的坑
 
 1. **样片原图单张十几 MB**。十几张缩略图一起下 ≈ 150MB，浏览器根本加载不出来
    （探针实测 `0/12 张加载成功`）。现在服务端用 `Image.draft()` 快速降采样出
@@ -67,6 +67,57 @@ python ui/server.py --no-open    # 不开浏览器
    修法是给图片和分隔线套一个**按原图宽高比算出来的 `.cmp-box`**，
    两者住进同一个盒子，百分比天然同参照系；拖拽的坐标换算也必须量这个盒子，
    按画布算分隔线会追不上鼠标。
+
+7. **打包后 `import server` 找不到**。`server.py` 在 `ui/` 子目录里，
+   不在 PyInstaller 的模块搜索路径上，`--hidden-import=server` 单独写是没用的：
+   exe 一启动就 `ModuleNotFoundError: No module named 'server'` +
+   `[PYI-42232:ERROR] Failed to execute script 'ui_entry'`。
+   必须同时加 `--paths "ui"`。另外 `--onefile` 在本机直接起不来
+   （`Could not create temporary directory!`），只能 `--onedir`，
+   交付时整个文件夹一起给。
+
+8. **端口回退在 Windows 上是假的**。`HTTPServer` 默认
+   `allow_reuse_address = 1`，而 Windows 的 `SO_REUSEADDR` 语义允许
+   **两个进程绑同一个端口**（不是 Linux 的 TIME_WAIT 复用）——
+   于是 `ThreadingHTTPServer((host, p))` 在端口已被占用时照样 bind 成功，
+   我写的「连续试 20 个端口」逻辑一次都不会触发。实测 8765 上同时挂着
+   3 个进程，请求随机落到旧的那个（改了代码看不到效果，或结果时好时坏）。
+   修法两件：子类里 `allow_reuse_address = False`；bind 之前先
+   `connect_ex` 探一下，能连上就直接跳过这个端口。
+   改完实测：第一个实例占 8765，第二个自动落到 8766。
+
+9. **启动横幅在重定向时消失**。`sys.stdout` 重定向到文件/管道时是块缓冲，
+   那 300 字节横幅一直躺在缓冲区里，脚本调用便携版就一片空白（双击时是 tty
+   所以看不出来）。加 `sys.stdout.reconfigure(line_buffering=True)` 兜住。
+
+## 便携版（不用装 Python）
+
+`release/cowboy1bit-ui/` 是打包好的免安装版本：双击 `cowboy1bit-ui.exe`
+就能用，Python / numpy / OpenCV / Pillow 全部打在里面，约 181MB。
+
+打包命令（`--paths "ui"` 不能省，见上面第 7 条）：
+
+```bash
+python -m PyInstaller --noconfirm --onedir --name cowboy1bit-ui --paths "ui" \
+  --add-data "ui/index.html;ui" --add-data "ui/app.js;ui" --add-data "ui/style.css;ui" \
+  --add-data "sample;sample" \
+  --hidden-import=ink5 --hidden-import=ink4 --hidden-import=ink2 --hidden-import=ink3 \
+  --hidden-import=server \
+  --exclude-module=matplotlib --exclude-module=scipy --exclude-module=pandas \
+  --exclude-module=tkinter ui_entry.py
+```
+
+入口是项目根目录的 `ui_entry.py`（和命令行版的 `app_entry.py` 并列）。
+
+打包后 `__file__` 会指到 `_internal/` 里，所以 `server.py` 的路径逻辑分两种：
+
+- frozen：`APP_DIR = dirname(sys.executable)`（用户看得见的目录）、
+  `RES_DIR = sys._MEIPASS`（打包资源）
+- 源码：`APP_DIR = RES_DIR = 项目根`
+
+样片目录 `_pick_sample_dir()` **优先 `APP_DIR/sample`**，没有才用内置的。
+这样用户在 exe 旁边建个 `sample/` 就能换成自己的图 —— 实测放一张
+`我的猫.jpg` 进去，`/api/samples` 就只列出它，中文名走 URL 编码正常取到缩略图。
 
 ## 验收
 

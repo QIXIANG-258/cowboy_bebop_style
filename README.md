@@ -194,6 +194,19 @@ opencv-python-headless，**不需要 Node，也没有前端构建步骤**。
 
 细节和验收方法见 [ui/README.md](ui/README.md)。
 
+### 便携版（别人不用装 Python）
+
+`release/cowboy1bit-ui/` 是打包好的免安装版本，双击 `cowboy1bit-ui.exe` 就能用，
+Python / numpy / OpenCV / Pillow 全部打在里面（约 181MB，大头是 OpenCV）。
+整个文件夹要一起拷，不能只拷 exe。
+
+端口被占用时会自动往后找空位（第一个实例占 8765，第二个自动落到 8766），
+所以同时开几个也不打架。在 exe 旁边建个 `sample/` 放自己的图，
+界面里的样片区就换成它们；没有这个文件夹才用内置的示例照片。
+
+入口是项目根目录的 `ui_entry.py`，和命令行版的 `app_entry.py` 并列。
+打包命令与踩坑见 [ui/README.md](ui/README.md#便携版不用装-python)。
+
 ---
 
 ## 六、已知局限
@@ -221,6 +234,7 @@ opencv-python-headless，**不需要 Node，也没有前端构建步骤**。
 | `make_examples_v6.py` | 生成示例与海报墙 |
 | `app_entry.py` | PyInstaller 打包入口（双击模式 + 转调 CLI），打包用 |
 | `ui/` | 本地网页界面（`server.py` + 静态前端 + CDP 验收探针） |
+| `ui_entry.py` | 便携版 UI 打包入口（双击启动本地服务并开浏览器） |
 | `docs/` | 参考图分析数据 + 界面截图 |
 | `sample/` | 示例输入照片（见下方版权说明） |
 | `examples_line/` | 成品示例 |

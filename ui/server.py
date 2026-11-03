@@ -20,17 +20,35 @@ import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-PROJ = os.path.dirname(ROOT)
-if PROJ not in sys.path:
-    sys.path.insert(0, PROJ)
+FROZEN = bool(getattr(sys, 'frozen', False))     # 是不是 PyInstaller 打包后的 exe
+
+if FROZEN:
+    # exe 所在目录 = 用户看得见的目录（可以往里放自己的 sample/）
+    APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    RES_DIR = getattr(sys, '_MEIPASS', None) or APP_DIR
+else:
+    APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    RES_DIR = APP_DIR
+    if APP_DIR not in sys.path:
+        sys.path.insert(0, APP_DIR)
+
+ROOT = os.path.join(RES_DIR, 'ui')               # 前端静态文件
+PROJ = APP_DIR
 
 from PIL import Image, ImageOps          # noqa: E402
 
 import cowboy1bit as C                   # noqa: E402
 import ink5                              # noqa: E402
 
-SAMPLE_DIR = os.path.join(PROJ, 'sample')
+def _pick_sample_dir():
+    # 用户可以在 exe 旁边建 sample/ 放自己的样片，优先用它；否则用打包进去的。
+    for d in (os.path.join(APP_DIR, 'sample'), os.path.join(RES_DIR, 'sample')):
+        if os.path.isdir(d):
+            return d
+    return os.path.join(RES_DIR, 'sample')
+
+
+SAMPLE_DIR = _pick_sample_dir()
 
 # 上传的图存在内存里，前端只传 id，避免每次调参都重传几 MB 的原图。
 _STORE = {}
@@ -298,26 +316,80 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, buf.getvalue(), 'image/png')
 
 
+class Server(ThreadingHTTPServer):
+    """Windows 上 SO_REUSEADDR 允许两个进程绑同一个端口，于是 HTTPServer 默认的
+    allow_reuse_address = 1 会让「端口已被占用」这件事静默通过：换端口逻辑永远
+    不触发，用户机器上同时跑着几个实例，请求随机落到旧进程。必须关掉。"""
+    allow_reuse_address = False
+    daemon_threads = True
+
+
+def _port_busy(host, port):
+    """真去连一下：能连上就是有人占着。比信 bind 的返回值可靠。"""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(0.25)
+    try:
+        return s.connect_ex((host, port)) == 0
+    finally:
+        s.close()
+
+
+def _serve(host, port):
+    """端口被占时自动往后找一个空位 —— 便携版最常撞的就是「开发用的 8765 还开着」。"""
+    last = None
+    for p in range(port, port + 20):
+        if _port_busy(host, p):
+            last = 'port %d already in use' % p
+            continue
+        try:
+            srv = Server((host, p), Handler)
+        except OSError as e:
+            last = e
+            continue
+        return srv, p
+    raise OSError('从 %d 起连续 20 个端口都被占用: %s' % (port, last))
+
+
 def main():
     import argparse
+    # 重定向到文件/管道时 stdout 是块缓冲，横幅会一直不刷出来；
+    # 双击场景控制台是 tty 所以看不出来，但便携版被脚本调用时就一片空白。
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except Exception:
+        pass
     ap = argparse.ArgumentParser(description='1-bit 滤镜网页 UI')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--no-open', action='store_true')
     a = ap.parse_args()
 
-    srv = ThreadingHTTPServer((a.host, a.port), Handler)
-    srv.daemon_threads = True
-    url = 'http://%s:%d/' % (a.host, a.port)
-    print('星际牛仔 1-bit 滤镜 UI  ->  ' + url)
-    print('Ctrl+C 退出')
+    try:
+        srv, port = _serve(a.host, a.port)
+    except OSError as e:
+        print('启动失败: %s' % e)
+        return 1
+
+    url = 'http://%s:%d/' % (a.host, port)
+    print('=' * 54)
+    print('  星际牛仔 1-bit 滤镜  —  操作界面')
+    print('=' * 54)
+    print('  地址   ' + url)
+    print('  样片   ' + SAMPLE_DIR)
+    if port != a.port:
+        print('  注意   你指定的 %d 端口被占用，已自动改用 %d' % (a.port, port))
+    print()
+    print('  关掉这个窗口（或按 Ctrl+C）就退出。')
+    print('=' * 54)
     if not a.no_open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print('\nbye')
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main() or 0)
