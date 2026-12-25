@@ -332,6 +332,10 @@ async function settle(cdp, expr, label, timeout = 15000) {
     ok(afterDark !== before.dark,
       `黑占比真的跟着参数变了 ${before.dark} -> ${afterDark}`,
       { before: before.dark, after: afterDark });
+    const afterDarkPct = parseFloat(String(afterDark).match(/([\d.]+)%/)[1]) / 100;
+    ok(afterDarkPct > before.darkPct,
+      `向右拖暗部偏移滑杆时黑占比单调增大 ${(before.darkPct*100).toFixed(1)}% -> ${(afterDarkPct*100).toFixed(1)}%`,
+      { before: before.darkPct, after: afterDarkPct });
 
     await waitFor(cdp, `document.querySelector('#busy').classList.contains('on') === false`,
       '重算结束');
@@ -344,7 +348,14 @@ async function settle(cdp, expr, label, timeout = 15000) {
     const c2 = await readColors(cdp);
     ok(c2.length === 2, `调参后仍是 2 色（实测 ${c2.length}）`, c2);
 
-    console.log('\n[4] 换颜色');
+    console.log('\n[4] 换颜色（验证 0ms 客户端实时换色 + 可编辑色号框 + 暗部底色）');
+    // 先等轻量 mask 解码完成，确保 0ms 本地换色链路已就绪
+    await sleep(300);
+    const renderReqsBefore = cdp.events.filter(
+      e => e.method === 'Network.requestWillBeSent' &&
+           (e.params.request.url || '').includes('/api/render')
+    ).length;
+
     const sw = await cdp.ev(`
       const b = document.querySelectorAll('#swatches button')[1];
       b.scrollIntoView({block:'center', behavior:'instant'});
@@ -355,25 +366,78 @@ async function settle(cdp, expr, label, timeout = 15000) {
     await cdp.send('Input.dispatchMouseEvent',
       { type: 'mouseReleased', x: sw.x, y: sw.y, button: 'left', clickCount: 1 });
 
-    await waitFor(cdp, `document.querySelector('#colorHex').textContent === '${sw.hex}'`,
-      '色号更新');
+    await waitFor(cdp, `document.querySelector('#colorHex').value === '${sw.hex}'`,
+      '色号输入框更新');
 
-    /* 换色也会走 110ms 去抖 + 一次网络往返。原来的写法是「等 busy 落下去」，
-       但去抖期间 busy 还是 false，等于什么都没等 —— 读到的仍是旧图的像素。
-       改成轮询「输出里真的出现了这个纯色」。 */
     const newCol = await waitColor(cdp, sw.hex);
     const want = sw.hex.replace('#', '').toLowerCase();
     const hasWant = newCol.some(h => h.replace('#', '').toLowerCase() === want);
     ok(hasWant, `输出里含所选纯色 ${sw.hex}`, newCol);
     ok(newCol.length === 2, `换色后仍 2 色（实测 ${newCol.length}）`, newCol);
 
-    console.log('\n[5] 切风格');
+    const renderReqsAfter = cdp.events.filter(
+      e => e.method === 'Network.requestWillBeSent' &&
+           (e.params.request.url || '').includes('/api/render')
+    ).length;
+    ok(renderReqsAfter === renderReqsBefore,
+      `0ms 本地实时换色未触发额外 /api/render 请求（${renderReqsBefore} -> ${renderReqsAfter}）`,
+      { renderReqsBefore, renderReqsAfter });
+
+    // 可编辑色号框输入自定义十六进制
+    await cdp.ev(`
+      const inp = document.querySelector('#colorHex');
+      inp.value = '#2fa8a0';
+      inp.dispatchEvent(new Event('input', {bubbles: true}));
+      return 1;`);
+    const hexCol = await waitColor(cdp, '#2fa8a0');
+    ok(hexCol.some(h => h.toLowerCase() === '#2fa8a0'),
+      '手动输入 #2fa8a0 后输出实时变青', hexCol);
+
+    // 暗部底色切换再切回纯黑
+    const dk1 = await cdp.ev(`
+      const b = document.querySelectorAll('#darkSwatches button')[1];
+      b.click();
+      return b.dataset.hex;`);
+    const dkCol = await waitColor(cdp, dk1);
+    ok(dkCol.some(h => h.toLowerCase() === dk1.toLowerCase()),
+      `切换暗部底色 ${dk1} 实时生效`, dkCol);
+    await cdp.ev(`document.querySelectorAll('#darkSwatches button')[0].click(); return 1;`);
+    await waitColor(cdp, '#000000');
+    // 切回品红方便后续断言
+    await cdp.ev(`document.querySelectorAll('#swatches button')[1].click(); return 1;`);
+    await waitColor(cdp, sw.hex);
+
+    console.log('\n[4b] 切换预设 -> 滑杆真实同步（回归：不再撒谎）');
+    const prePresetClean = await cdp.ev(`
+      return parseFloat(document.querySelector('#sliders input[data-key="cleanliness"]').value);`);
+    const boldBtn = await cdp.ev(`
+      const b = document.querySelector('#presets button[data-preset="bold"]');
+      b.scrollIntoView({block:'center', behavior:'instant'});
+      const r = b.getBoundingClientRect();
+      return {x: r.left+r.width/2, y: r.top+r.height/2};`);
+    await cdp.send('Input.dispatchMouseEvent',
+      { type: 'mousePressed', x: boldBtn.x, y: boldBtn.y, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent',
+      { type: 'mouseReleased', x: boldBtn.x, y: boldBtn.y, button: 'left', clickCount: 1 });
+    await waitFor(cdp, `
+      document.querySelector('#presets button[data-preset="bold"]').classList.contains('on')`,
+      '预设高亮 bold');
+    const postPresetClean = await cdp.ev(`
+      return parseFloat(document.querySelector('#sliders input[data-key="cleanliness"]').value);`);
+    ok(Math.abs(postPresetClean - 0.75) < 0.01 && postPresetClean !== prePresetClean,
+      `切到 bold 预设后纯净度滑杆同步为 ${postPresetClean}（原 ${prePresetClean}）`,
+      { prePresetClean, postPresetClean });
+    await waitFor(cdp, `document.querySelector('#busy').classList.contains('on') === false`,
+      '预设重算结束');
+
+    console.log('\n[5] 切风格（poster / ink / spotlight 2 色，cel 3 色）');
     const styleBtns = await cdp.ev(`
       return Array.from(document.querySelectorAll('#styles button'))
         .map(b => b.dataset.style);`);
-    ok(styleBtns.length >= 4, `风格按钮 ${styleBtns.length} 个: ${styleBtns.join(',')}`, styleBtns);
+    ok(styleBtns.length === 4, `风格按钮 ${styleBtns.length} 个: ${styleBtns.join(',')}`, styleBtns);
 
-    for (const st of ['mass', 'line']) {
+    for (const [st, wantColors] of [['ink', 2], ['spotlight', 2], ['cel', 3], ['poster', 2]]) {
+      const prevSrc = await cdp.ev(`return document.querySelector('#imgOut').src`);
       const p = await cdp.ev(`
         const b = document.querySelector('#styles button[data-style="${st}"]');
         b.scrollIntoView({block:'center', behavior:'instant'});
@@ -387,13 +451,14 @@ async function settle(cdp, expr, label, timeout = 15000) {
       await waitFor(cdp, `
         document.querySelector('#styles button[data-style="${st}"]').classList.contains('on')`,
         '风格高亮 ' + st);
+      await waitFor(cdp, `
+        return document.querySelector('#imgOut').src !== ${JSON.stringify(prevSrc)}`,
+        '切换后新图已返回 ' + st, 25000);
       await waitFor(cdp, `document.querySelector('#busy').classList.contains('on') === false`,
         '切换重算结束 ' + st);
       await settle(cdp, `return document.querySelector('#imgOut').src.length`, '风格结果 ' + st);
-      const okst = await cdp.ev(`
-        const im = document.querySelector('#imgOut');
-        return im.complete && im.naturalWidth > 0;`);
-      ok(okst, `切到 ${st} 后仍有结果图`, okst);
+      const cols = await readColors(cdp);
+      ok(cols.length === wantColors, `切到 ${st} 后颜色数=${cols.length}（期望 ${wantColors}）`, cols);
     }
 
     console.log('\n[6] 对比视图 + 拖动分隔线');
@@ -454,7 +519,7 @@ async function settle(cdp, expr, label, timeout = 15000) {
         cmpDisplay: getComputedStyle(c).display,
         cmpHidden: c.hidden,
         divW: Math.round(r.width), divH: Math.round(r.height),
-        soloVisible: getComputedStyle(document.querySelector('#imgSolo')).display !== 'none',
+        soloVisible: getComputedStyle(document.querySelector('#soloViewport')).display !== 'none',
       };`);
     ok(hiddenOk.cmpDisplay === 'none' && hiddenOk.divW === 0,
       '切回结果视图后对比层真正消失（几何宽度为 0）', hiddenOk);
@@ -648,35 +713,53 @@ print(json.dumps({'ok': True, 'boundaryX': x0 + i, 'peak': float(ds[i]),
     const invColors = await readColors(cdp);
     ok(invColors.length === 2, `反相后仍 2 色（实测 ${invColors.length}）`, invColors);
 
-    // 切到 poster（不支持反相）应自动禁用并复位
-    const posterBtn = await cdp.ev(`
-      const b = document.querySelector('#styles button[data-style="poster"]');
-      const r = b.getBoundingClientRect();
-      return {x: r.left+r.width/2, y: r.top+r.height/2};`);
+    // 关闭反相，恢复正常态继续后续测试
     await cdp.send('Input.dispatchMouseEvent',
-      { type: 'mousePressed', x: posterBtn.x, y: posterBtn.y, button: 'left', clickCount: 1 });
+      { type: 'mousePressed', x: invBtn.x, y: invBtn.y, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent',
-      { type: 'mouseReleased', x: posterBtn.x, y: posterBtn.y, button: 'left', clickCount: 1 });
+      { type: 'mouseReleased', x: invBtn.x, y: invBtn.y, button: 'left', clickCount: 1 });
     await waitFor(cdp, `
       const b = document.querySelector('#btnInvert');
-      return b.disabled === true && !b.classList.contains('on');`,
-      'poster 下反相禁用且复位');
-    ok(true, '切到不支持反相的风格时，开关自动禁用并复位');
-
-    // 切回 line，确认开关可用
-    const backBtn = await cdp.ev(`
-      const b = document.querySelector('#styles button[data-style="line"]');
-      const r = b.getBoundingClientRect();
-      return {x: r.left+r.width/2, y: r.top+r.height/2};`);
-    await cdp.send('Input.dispatchMouseEvent',
-      { type: 'mousePressed', x: backBtn.x, y: backBtn.y, button: 'left', clickCount: 1 });
-    await cdp.send('Input.dispatchMouseEvent',
-      { type: 'mouseReleased', x: backBtn.x, y: backBtn.y, button: 'left', clickCount: 1 });
-    await waitFor(cdp, `return !document.querySelector('#btnInvert').disabled`,
-      'line 下反相恢复可用');
+      return !b.classList.contains('on') && b.querySelector('span').textContent === '关';`,
+      '反相关闭');
     await waitFor(cdp, `document.querySelector('#busy').classList.contains('on') === false`,
-      '回 line 重算结束');
-    await settle(cdp, `return document.querySelector('#imgOut').src.length`, '回 line 结果');
+      '反相关闭重算结束');
+    await settle(cdp, `return document.querySelector('#imgOut').src.length`, '反相关闭结果');
+
+    console.log('\n[6c] 缩放控制 + 衬底切换 + 按住 Space 看原图');
+    {
+      await cdp.ev(`document.querySelector('#btnZoomIn').click(); return 1;`);
+      const z1 = await cdp.ev(`return {
+        label: document.querySelector('#btnZoomReset').textContent.trim(),
+        tf: document.querySelector('#imgSolo').style.transform,
+      };`);
+      ok(/^\d+%$/.test(z1.label) && z1.tf.includes('scale('),
+        `放大控件生效 ${z1.label} (${z1.tf})`, z1);
+      await cdp.ev(`document.querySelector('#btnZoomReset').click(); return 1;`);
+      const z0 = await cdp.ev(`return document.querySelector('#btnZoomReset').textContent.trim();`);
+      ok(z0 === '适应', `复位缩放回到「适应」（实得 ${z0}）`, z0);
+
+      await cdp.ev(`document.querySelector('#backdropSeg button[data-bg="checker"]').click(); return 1;`);
+      const bg1 = await cdp.ev(`return document.querySelector('#canvasWrap').dataset.bg;`);
+      ok(bg1 === 'checker', `衬底切换为棋盘格（实得 ${bg1}）`, bg1);
+      await cdp.ev(`document.querySelector('#backdropSeg button[data-bg="dark"]').click(); return 1;`);
+
+      // Space 按住预览原图，松开恢复结果
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Space', key: ' ' });
+      await sleep(80);
+      const peekOn = await cdp.ev(`return {
+        banner: !document.querySelector('#peekBanner').hidden,
+        isSrc: document.querySelector('#imgSolo').src === document.querySelector('#imgSrc').src,
+      };`);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Space', key: ' ' });
+      await sleep(80);
+      const peekOff = await cdp.ev(`return {
+        banner: !document.querySelector('#peekBanner').hidden,
+        isOut: document.querySelector('#imgSolo').src === document.querySelector('#imgOut').src,
+      };`);
+      ok(peekOn.banner && peekOn.isSrc, '按住 Space 临时预览原图', peekOn);
+      ok(!peekOff.banner && peekOff.isOut, '松开 Space 自动恢复结果图', peekOff);
+    }
 
     console.log('\n[7] 真实上传路径（不是样片捷径）');
     // 用 CDP 给 <input type=file> 塞一个真文件，走完整 upload -> render 链路
@@ -763,7 +846,7 @@ im.save(r'${testImg}')
         method: 'POST',
         headers: {'Content-Type':'application/json'},
         body: JSON.stringify({
-          id: window.__lastId || null, style:'line', preset:'line',
+          id: window.__lastId || null, style:'poster', preset:'clean',
           color:[228,108,52], params:{}, max_side:0}),
       }).then(async r => {
         if (!r.ok) return {ok:false, status:r.status};
@@ -784,9 +867,39 @@ im.save(r'${testImg}')
     if (expBytes.ok) {
       const isPng = expBytes.magic.join(',') === '137,80,78,71,13,10,26,10';
       ok(isPng, '导出确实是 PNG（magic 头正确）', expBytes.magic);
-      ok(expBytes.size > 2000, `导出体积正常 ${expBytes.size} 字节`, expBytes.size);
+      ok(expBytes.size > 500, `导出索引色 PNG 体积紧凑 ${expBytes.size} 字节`, expBytes.size);
       ok(expBytes.colors === 2, `导出图 2 色（实测 ${expBytes.colors}）`, expBytes);
       ok(expBytes.w >= 480, `导出是原尺寸（${expBytes.w}×${expBytes.h}）`, expBytes);
+    }
+
+    console.log('\n[8b] 2×2 四格星际牛仔拼图接口 (/api/collage)');
+    const colBtn = await cdp.ev(`return !document.querySelector('#btnCollage').disabled;`);
+    ok(colBtn, '四格海报按钮可用', colBtn);
+    const colRes = await cdp.ev(`
+      return fetch('/api/collage', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          id: window.__lastId || null, style:'poster', preset:'clean',
+          color:[228,108,52], dark_color:[0,0,0], params:{}, panel_side:480}),
+      }).then(async r => {
+        if (!r.ok) return {ok:false, status:r.status};
+        const b = new Uint8Array(await r.arrayBuffer());
+        const magic = Array.from(b.slice(0,8));
+        const c = document.createElement('canvas');
+        const bmp = await createImageBitmap(new Blob([b], {type:'image/png'}));
+        c.width = bmp.width; c.height = bmp.height;
+        const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+        const d = g.getImageData(0,0,c.width,c.height).data;
+        const s = new Set();
+        for (let i = 0; i < d.length; i += 4) s.add((d[i]<<16)|(d[i+1]<<8)|d[i+2]);
+        return {ok:true, size:b.length, magic, w:bmp.width, h:bmp.height, colors:s.size};
+      }).catch(e => ({ok:false, err:String(e)}));`);
+    ok(colRes.ok, '四格海报接口返回 200', colRes);
+    if (colRes.ok) {
+      ok(colRes.magic.join(',') === '137,80,78,71,13,10,26,10', '四格海报 PNG magic 正确', colRes.magic);
+      ok(colRes.w > 960 && colRes.h > 720, `四格海报尺寸为 2×2 拼接（${colRes.w}×${colRes.h}）`, colRes);
+      ok(colRes.colors === 5, `四格海报严格 5 色（黑 + 4 格主色，实测 ${colRes.colors}）`, colRes);
     }
 
     console.log('\n[9] 异常与资源');

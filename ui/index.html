@@ -4,18 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>COWBOY BEBOP · 1-BIT 滤镜</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.ico">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
 <header class="bar">
   <div class="brand">
-    <span class="dot"></span>
+    <span class="dot" id="brandDot"></span>
     <b>1-BIT</b><span class="sub">/ COWBOY BEBOP 滤镜</span>
   </div>
   <div class="bar-right">
-    <span id="stat" class="stat"></span>
-    <button id="btnExport" class="btn primary" disabled>导出原尺寸</button>
+    <span id="stat" class="stat" aria-live="polite"></span>
+    <select id="exportSize" class="sel" title="导出长边尺寸">
+      <option value="0" selected>原尺寸</option>
+      <option value="2400">2400 px</option>
+      <option value="1600">1600 px</option>
+    </select>
+    <button id="btnCopy" class="btn" disabled title="复制当前结果图到剪贴板">复制图片</button>
+    <button id="btnCollage" class="btn" disabled title="一键导出 2×2 星际牛仔四色分格海报">四格海报</button>
+    <button id="btnExport" class="btn primary" disabled title="导出无损 PNG (Ctrl+S)">导出 PNG</button>
   </div>
 </header>
 
@@ -25,96 +33,144 @@
   <aside class="panel" id="panel">
 
     <section class="grp">
-      <h3>图片</h3>
+      <div class="grp-head">
+        <h3>图片</h3>
+        <span class="grp-sub" id="sampleNavHint">← / → 切换样片</span>
+      </div>
       <div id="drop" class="drop">
         <input type="file" id="file" accept="image/*" hidden>
         <div class="drop-in" id="dropEmpty">
-          <div class="drop-ico">＋</div>
-          <p>拖入图片 / 点击选择</p>
-          <small>也可以直接 Ctrl+V 粘贴</small>
+          <span class="drop-ico">＋</span>
+          <div class="drop-txt">
+            <p>拖入图片 / 点击选择</p>
+            <small>支持 Ctrl+V 剪贴板粘贴</small>
+          </div>
         </div>
         <div class="drop-prev" id="dropPrev" hidden>
           <img id="dropThumb" alt="当前图片">
           <div class="drop-meta">
             <span class="tag" id="dropTag">当前</span>
             <b id="dropName">—</b>
-            <small>点击更换 · 拖入可替换</small>
+            <small>点击更换 · 整页拖入可替换</small>
           </div>
         </div>
       </div>
-      <div id="samples" class="samples"></div>
+      <div id="samples" class="samples" aria-label="内置样片"></div>
     </section>
 
     <section class="grp">
       <h3>风格</h3>
-      <div id="styles" class="chips"></div>
+      <div id="styles" class="chips grid-2"></div>
       <div id="presetRow" class="row">
         <label>预设</label>
         <div id="presets" class="chips small"></div>
       </div>
       <div id="invertRow" class="row">
         <label>反相</label>
-        <button id="btnInvert" class="toggle" title="交换上色与留黑（亮背景图常见需要）">
+        <button id="btnInvert" class="toggle" title="交换主体与背景归属，补线仍保持墨色 (快捷键 I)">
           <i></i><span>关</span>
         </button>
-        <em class="note">亮背景 / 剪影图试试打开</em>
+        <em class="note">反相后补线仍为墨色 (I)</em>
       </div>
     </section>
 
     <section class="grp">
-      <h3>纯色</h3>
+      <div class="grp-head">
+        <h3>配色</h3>
+        <span class="grp-sub">0ms 实时换色</span>
+      </div>
       <div id="swatches" class="swatches"></div>
       <div class="row colorrow">
-        <label>自定义</label>
-        <input type="color" id="colorPick" value="#e46c34">
-        <code id="colorHex">#e46c34</code>
+        <label for="colorHex">色号</label>
+        <input type="color" id="colorPick" value="#e46c34" title="实时取色器">
+        <input type="text" id="colorHex" class="hex-in" value="#e46c34" maxlength="7" spellcheck="false" aria-label="自定义十六进制色号">
+        <span class="sep-v" aria-hidden="true"></span>
+        <span class="dark-lbl">底色</span>
+        <div id="darkSwatches" class="dark-swatches" aria-label="暗部底色"></div>
       </div>
     </section>
 
     <section class="grp">
-      <h3>参数</h3>
+      <div class="grp-head">
+        <h3>参数</h3>
+        <button id="btnReset" class="link-btn" title="恢复当前预设默认值 (快捷键 R)">重置 (R)</button>
+      </div>
       <div id="sliders"></div>
-      <button id="btnReset" class="btn tiny">恢复预设默认值</button>
     </section>
 
   </aside>
 
-  <!-- ============ 预览 ============ -->
+  <!-- ============ 预览舞台 ============ -->
   <section class="stage">
     <div class="stage-bar">
-      <div class="seg" id="viewSeg">
-        <button data-view="out" class="on">结果</button>
-        <button data-view="split">对比</button>
-        <button data-view="src">原图</button>
+      <div class="stage-left">
+        <div class="seg" id="viewSeg">
+          <button data-view="out" class="on" title="快捷键 1">结果</button>
+          <button data-view="split" title="快捷键 2">对比</button>
+          <button data-view="src" title="快捷键 3">原图</button>
+        </div>
+
+        <div class="zoom-grp" id="zoomGrp">
+          <button id="btnZoomOut" class="icon-btn" title="缩小 (-)">−</button>
+          <button id="btnZoomReset" class="zoom-val" title="双击画布或按 0 在适应/100% 间切换">适应</button>
+          <button id="btnZoomIn" class="icon-btn" title="放大 (+)">＋</button>
+        </div>
+
+        <div class="bg-grp" id="backdropSeg" title="切换画布衬底色，方便看清纯黑海报边界">
+          <button data-bg="dark" class="on" aria-label="深灰衬底"><i></i></button>
+          <button data-bg="checker" aria-label="棋盘格衬底"><i></i></button>
+          <button data-bg="light" aria-label="浅灰衬底"><i></i></button>
+        </div>
       </div>
+
       <div class="stage-info">
         <span id="dims">—</span>
         <span id="darkInfo"></span>
+        <span class="kbd-pill" title="在结果视图下按住空格键临时查看原图">按住 Space 看原图</span>
       </div>
     </div>
 
-    <div class="canvas-wrap" id="canvasWrap">
+    <div class="canvas-wrap" id="canvasWrap" data-bg="dark">
       <div class="empty" id="empty">
-        <p>还没有图片</p>
-        <small>左边拖一张进来，或点一张样片</small>
+        <p>还没有载入图片</p>
+        <small>从左侧点选一张样片，或把照片拖入窗口 / Ctrl+V 粘贴</small>
       </div>
+
       <div class="cmp" id="cmp" hidden>
         <div class="cmp-box" id="cmpBox">
           <img id="imgSrc" alt="原图">
           <img id="imgOut" alt="结果">
+          <span class="cmp-tag left" aria-hidden="true">原图</span>
+          <span class="cmp-tag right" aria-hidden="true">结果</span>
           <div class="divider" id="divider"><i></i></div>
         </div>
       </div>
-      <img id="imgSolo" alt="结果" hidden>
+
+      <div class="solo-viewport" id="soloViewport" hidden>
+        <img id="imgSolo" alt="结果">
+      </div>
+
+      <div class="peek-banner" id="peekBanner" hidden>原图预览 · 松开 Space 恢复</div>
       <div class="busy" id="busy" hidden><span></span></div>
     </div>
 
-    <p class="hint">
-      拖中间的分隔线可以左右对比。参数改动会自动重算。
+    <p class="hint" id="stageHint">
+      滚轮缩放画布 · 双击 1:1 检视 · 按住 Space 对比原图 · 换色 0ms 实时生效
     </p>
   </section>
 
 </main>
+
+<!-- 全局整页拖放提示蒙层 -->
+<div class="drop-overlay" id="dropOverlay" hidden>
+  <div class="drop-overlay-box">
+    <b>松手载入图片</b>
+    <small>支持 JPG / PNG / WebP / BMP</small>
+  </div>
+</div>
+
+<!-- 非阻塞轻提示 -->
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="/app.js"></script>
 </body>

@@ -39,7 +39,6 @@ def main():
         return
 
     import cowboy1bit
-    import ink5
     from PIL import Image, ImageOps
 
     outdir = os.path.join(BASE, 'out')
@@ -52,7 +51,7 @@ def main():
                 im = im.resize((int(im.width * k), int(im.height * k)),
                                Image.LANCZOS)
             out = cowboy1bit.apply_filter(im, color=cowboy1bit.PRESETS['spike'],
-                                          style='line', **ink5.PRESETS['line'])
+                                          style='poster', preset='clean')
             dst = os.path.join(outdir, os.path.splitext(os.path.basename(p))[0]
                                + '.png')
             out.save(dst)

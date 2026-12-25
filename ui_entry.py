@@ -12,7 +12,7 @@ import sys
 
 
 def _boot_paths():
-    """把 ui/ 目录和项目根目录塞进 sys.path，让 `import server` 与 `import ink5` 都能找到。
+    """把 ui/ 目录和项目根目录塞进 sys.path，让 `import server` 与 `import bebop_core` 都能找到。
 
     打包后 PyInstaller 已经把模块编进 bundle，不需要也不应该再动 sys.path；
     但 `--onedir` 下如果用户把 exe 单独拷出来，路径判断会给出不存在的目录，

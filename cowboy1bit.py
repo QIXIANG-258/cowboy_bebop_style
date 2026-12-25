@@ -1,52 +1,40 @@
 # -*- coding: utf-8 -*-
 """
-cowboy1bit —— 星际牛仔 (1-bit) 双色海报滤镜  v4
+cowboy1bit —— 星际牛仔 (1-bit / 3-tone) 双色海报滤镜  v7
 
-输出只有两种颜色：墨黑 + 一种纯色。
+核心引擎见 `bebop_core.py`：
+  * CIE Lab 快速彩色引导 Rolling Guidance 抽象，彻底消灭脏噪点与碎斑
+  * 双极性去孤岛/去针孔 + 均值曲率流 SDF 平滑，两种颜色的分界本身就是矢量级清晰轮廓
+  * 无光晕边缘加权去暗角 + 局部明暗造型 + Lab 色度分离
+  * 100% 确定性、跨分辨率一致、双三次升采样硬切 0.5（4K 导出无锯齿无灰边）
 
-三种风格
---------
-  poster  明暗二值（v2/v3 路线）
-          按直方图定比例把画面切成黑/纯色两块，主体外压黑。
-          适合：主体与背景明暗反差大的照片（逆光、深背景）。
-
-  ink     先铺色、再上墨（v4 新增，最接近参考图）
-          黑底 + 主体整块铺纯色 + 墨线勾结构 + 主体内实心暗块。
-          适合：人像、动物、静物 —— 参考海报就是这种结构。
-
-  flat    纯色块（风景/远景/剪影）
-          不做主体提取，只按亮度切块。
-
-参考图实测结构（docs/reference_analysis.md）
-------------------------------------
-  * 全图只有黑 + 一种纯色，无中间调，黑占比 48~50%
-  * 黑色出现在两处：① 大面积实心底（头发/外套/背景）
-                     ② 勾轮廓与五官的连续墨线
-  * 纯色是"形状"，不是"亮部" —— 主体铺色、背景压黑，与亮度无关
-
-关键实现要点
+四种核心风格
 ------------
-  * 参数一律按**长边比例**给（line_frac / flat_frac），
-    否则同一张照片换个分辨率结果完全不同。
-  * 1-bit 输出降采样必须用多数票/最近邻，绝不能用双线性 —— 会插出灰边。
-  * XDoG 的 tau 必须接近 1（0.95~1.0）。写成 18 会让全图被判成墨线。
-  * 显著性不能只靠"局部清晰度+中心先验"：猫这类主体偏暗的照片，
-    中心比背景暗，按亮度阈值会把背景判成纯色、主体判成黑 —— 完全反了。
-    谱残差（与位置无关）能救这类图。
+  poster     双色界线（默认，严格 1-bit 两色）
+             零额外描线，完全靠黑与纯色的平滑分界勾勒轮廓与光影。
+  ink        硬边漫线（严格 1-bit 两色）
+             双色界线 + 稀疏连贯的 Lab 彩色边缘漫画线（绝不画天空等高线）。
+  spotlight  主体压黑（严格 1-bit 两色）
+             浅景深/飞鸟/人像/花丛专用：虚化背景与天空暗角压成实黑，主体精准上色。
+  cel        三阶赛璐璐（严格 3 色：墨黑 + 深主色 + 亮高光）
+             复刻《星际牛仔》分格海报的赛璐璐平涂质感，无光晕。
+
+兼容保留风格：line（映射至新版 ink）、mass、flat、bands、panels、subject。
 
 用法
 ----
-    from cowboy1bit import apply_filter, apply_multicolor, PRESETS
-    out = apply_filter(img, color=PRESETS['spike'], style='ink')
-    out = apply_filter(img, color=PRESETS['faye'], style='poster', tone_ratio=0.6)
-    out = apply_multicolor(img, scheme='bands', palette='orange')
+    from cowboy1bit import apply_filter, PRESETS
+    out = apply_filter(img, color=PRESETS['spike'], style='poster')
+    out = apply_filter(img, color=PRESETS['faye'], style='ink', preset='classic')
+    out = apply_filter(img, color=PRESETS['vicious'], style='spotlight')
+    out = apply_filter(img, color=PRESETS['blue'], style='cel')
 
 命令行
 ------
-    python cowboy1bit.py in.jpg out.png --style ink --color spike
-    python cowboy1bit.py in.jpg out.png --style poster --tone-ratio 0.55
-    python cowboy1bit.py in.jpg out.png --style bands --palette blue
-    python cowboy1bit.py --batch sample --outdir output --style ink
+    python cowboy1bit.py in.jpg out.png --style poster --color spike
+    python cowboy1bit.py in.jpg out.png --style ink --color #e46c34 --shadow 0.05
+    python cowboy1bit.py in.jpg out.png --style spotlight --color vicious --invert
+    python cowboy1bit.py --batch sample --outdir output --style poster
 """
 import os
 import glob
@@ -72,7 +60,7 @@ BAYER8 = np.array([
 
 BLACK = (0, 0, 0)
 
-# 从灵感图直接取样的纯色
+# 从灵感图取样的经典星际牛仔纯色
 PRESETS = {
     'spike':   (228, 108, 52),    # 橙  —— 主视觉 / 海报
     'faye':    (224, 64, 160),    # 品红
@@ -80,20 +68,8 @@ PRESETS = {
     'ed':      (232, 200, 88),    # 土黄
     'vicious': (176, 40, 56),     # 暗红
     'blue':    (32, 96, 168),     # 深夜蓝
+    'teal':    (47, 168, 160),    # 青
     'paper':   (236, 226, 205),   # 米白（反相用）
-}
-
-# ink2 双尺度墨块的风格预设（风格名 -> ink2.render 的关键参数）
-MASS_PRESETS = {
-    # 人像 / 剪影：大色块 + 细墨线，最接近参考图
-    'classic': dict(mass_frac=0.50, mid_frac=0.22, blur_frac=0.045,
-                    ink_frac=0.55, ink_thick_frac=0.003),
-    # 主体结构复杂时：色块更小、墨线更密
-    'detail':  dict(mass_frac=0.44, mid_frac=0.30, blur_frac=0.030,
-                    ink_frac=0.62, ink_thick_frac=0.0025),
-    # 极简：几乎只有大黑块和一大片色
-    'bold':    dict(mass_frac=0.56, mid_frac=0.00, blur_frac=0.060,
-                    ink_frac=0.50, ink_thick_frac=0.004),
 }
 
 # 多色 bands 方案的三色板：黑 + 主色 + 高光色
@@ -114,8 +90,8 @@ PANEL_COLORS = [
     (176, 40, 56),    # 暗红
 ]
 
-STYLES = ('line', 'mass', 'ink', 'poster', 'flat',
-          'bands', 'panels', 'subject')
+STYLES = ('poster', 'ink', 'spotlight', 'cel',
+          'line', 'mass', 'flat', 'bands', 'panels', 'subject')
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -232,15 +208,11 @@ def ink(g, pct=96.0, thick=1, min_len=40):
 
 
 def xdog(g, sigma=1.2, k=1.6, tau=0.98, eps=-0.01, phi=20.0):
-    """
-    XDoG 线稿 (Winnemöller 2011)。
-    tau 必须接近 1：平坦区 D≈(1−tau)·G 是小正数（不画线），
-    边缘负侧才画线。tau 写成 18 会让全图都被判成线。
-    """
+    """XDoG 线稿基础算子 (Winnemöller 2011)。"""
     g1 = cv2.GaussianBlur(g, (0, 0), sigma)
     g2 = cv2.GaussianBlur(g, (0, 0), sigma * k)
     d = g1 - tau * g2
-    return (1.0 + np.tanh(phi * (d - eps)) < 1.0)
+    return d < eps
 
 
 def _rel(a, frac):
@@ -320,275 +292,87 @@ def _prepare_gray(img, supersample=1, flat_rounds=3, texture=0.0,
     return rgb, g, ss
 
 
-# ---------------------------------------------------------------- ink 风格
+# ---------------------------------------------------------------- 旧版兼容分支
 
-def _seg_from_sal(s, min_frac=0.01):
-    """从已算好的显著性图上门限分割 + 形态学清理，只保留足够大的块。"""
-    m = (s > 0.0).astype(np.uint8)
-    return m.astype(bool)
-
-
-def _seg_saliency(g, rgb, gate=0.45, spectral_w=0.35, min_frac=0.01,
-                  sal=None):
-    """显著性门限分割 + 形态学清理，只保留足够大的块。"""
-    h, w = g.shape
-    if sal is None:
-        sal = subject_map(g, rgb, 0.45, 0.20, spectral_w,
-                          25.0 * max(1.0, max(h, w) / 520.0))
-    m = (sal > gate).astype(np.uint8)
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE,
-                         cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
-    n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
-    keep = np.zeros(n, np.uint8)
-    if n > 1:
-        keep[1:] = st[1:, cv2.CC_STAT_AREA] >= (g.size * min_frac)
-    return keep[lab].astype(bool)
-
-
-def _solve_gate(g, rgb, target_frac, spectral_w=0.35, tol=0.02, iters=14):
-    """
-    二分反解显著性门限，使「显著性 > gate」的面积 ≈ target_frac。
-
-    显著性图是「越大越显著」，所以面积随 gate 单调递减，可以直接二分。
-    这就是最初「直方图明暗分布」直觉的正确落点 ——
-    分布不作用在灰度上，而作用在**显著性**上，
-    这样换任何照片主体面积都稳定。
-    """
-    h, w = g.shape
-    s = subject_map(g, rgb, 0.45, 0.20, spectral_w,
-                    25.0 * max(1.0, max(h, w) / 520.0))
-    want = float(np.clip(target_frac, 0.02, 0.98))
-
-    lo, hi = 0.01, 0.99
-    gate = 0.45
-    for _ in range(iters):
-        mid = (lo + hi) / 2.0
-        frac = float((s > mid).mean())
-        gate = mid
-        if abs(frac - want) <= tol:
-            break
-        if frac > want:
-            lo = mid
-        else:
-            hi = mid
-    return gate
-
-
-def _ink_layers(g, subj, bright_pct, dark_abs, dark_min_frac, lines):
-    """
-    由主体掩码算出「上色区」和「实心暗块」。
-
-    bright_pct  主体内亮度百分位：只有 >= 该百分位的部分铺纯色，其余留黑。
-                这是参考图的核心规则 —— 纯色只铺在**受光面**上
-                （Spike 的脸是橙，头发和阴影是黑）。
-                设 0 = 主体整块铺色（会得到无意义的大色块）。
-    dark_abs    额外的绝对暗块阈值（头发/外套级黑），0=关闭。
-
-    注意 dark_abs 必须是**绝对**亮度，不能是「主体内最暗 N%」：
-    猫这种整体偏暗的主体，用百分位会把主体自己涂黑，结构全丢。
-    """
-    h, w = g.shape
-
-    if bright_pct > 0 and subj.any():
-        t = np.percentile(g[subj], bright_pct)
-        color = subj & (g >= t)
-    else:
-        color = subj.copy()
-
-    dark = np.zeros((h, w), bool)
-    if dark_abs > 0 and subj.any():
-        d = subj & (g <= dark_abs)
-        d = cv2.morphologyEx(d.astype(np.uint8), cv2.MORPH_CLOSE,
-                             cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
-        dark = clean(d.astype(bool), int(g.size * dark_min_frac))
-
-    return color & ~dark, dark, (lines & subj)
-
-
-def _apply_ink(img, color=(228, 108, 52),
-               target_dark=0.50,
-               subj_gate=None,
-               subj_spectral=0.35,
-               subj_min_frac=0.01,
-               bright_pct=35.0,
-               dark_abs=0.0,
-               dark_min_frac=0.0015,
-               ink_frac=0.55,
-               ink_thick_frac=0.003,
-               grad_pct=0.0,
-               texture=0.85,
-               flat_rounds=3,
-               tone_mix=0.0,
-               invert=False,
-               dark_tol=0.012,
-               dark_iters=5):
-    """
-    先铺色、再上墨（参考图的真实结构）。
-
-    1) 黑底
-    2) 主体内**受光面**铺纯色（显著性分割 + 亮度百分位）
-    3) 主体内绝对暗块 -> 黑（头发/外套）
-    4) XDoG 墨线（+ 可选梯度线）只画在主体上
-
-    target_dark  目标**最终**黑占比（参考图 0.48~0.50）。
-                 自动反解显著性门限：主体面积 ∝ (1 − 黑占比)，
-                 但亮暗切分和墨线还会再吃掉一部分纯色，所以要在渲染层上迭代校正。
-    subj_gate    显式门限；给正值则跳过自动反解。
-    bright_pct   主体内亮度百分位，只有比它亮的才铺色（0=主体整块铺色）。
-                 参考图规则：脸（受光）橙、头发（暗）黑。
-    """
-    rgb, g, _ = _prepare_gray(img, 1, flat_rounds, texture, tone_mix)
-    h, w = g.shape
-    sal = subject_map(g, rgb, 0.45, 0.20, subj_spectral,
-                      25.0 * max(1.0, max(h, w) / 520.0))
-
-    # 墨线只跟灰度有关，与主体无关 —— 先算一次
-    base_lines = np.zeros((h, w), bool)
-    if ink_frac > 0:
-        ln = xdog(_rel(g, ink_frac), 1.2, 1.6, 0.98, -0.01, 20.0)
-        th = max(1, int(max(h, w) * ink_thick_frac))
-        kk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * th + 1,) * 2)
-        ln = cv2.dilate(ln.astype(np.uint8), kk).astype(bool)
-        base_lines |= _up(ln, (h, w))
-    if grad_pct > 0:
-        base_lines |= ink(g, grad_pct,
-                          max(1, int(max(h, w) * ink_thick_frac)), 20)
-
-    def measure(gate):
-        subj = _seg_saliency(g, rgb, gate, subj_spectral, subj_min_frac,
-                             sal=sal)
-        colr, dark, lines = _ink_layers(g, subj, bright_pct, dark_abs,
-                                        dark_min_frac, base_lines)
-        return colr, dark, lines, 1.0 - float(colr.mean())
-
-    if subj_gate is not None and subj_gate > 0:
-        colr, dark, lines, _ = measure(subj_gate)
-    else:
-        # 直接对门限二分：门限↑ -> 主体↓ -> 上色面积↓，单调，保证收敛。
-        # 不能用"调目标占比再反解"的双层迭代 —— 分辨率变化时会漂。
-        lo, hi = 0.01, 0.99
-        best = None
-        for _ in range(max(3, dark_iters + 6)):
-            mid = (lo + hi) / 2.0
-            colr, dark, lines, actual = measure(mid)
-            err = abs(actual - target_dark)
-            if best is None or err < best[0]:
-                best = (err, colr, dark, lines)
-            if err <= dark_tol:
-                break
-            # 门限高 -> 主体小 -> 黑多（actual 大）。
-            # 所以 actual 偏大时要往**低门限**方向收缩上界。
-            if actual > target_dark:
-                hi = mid
-            else:
-                lo = mid
-        _, colr, dark, lines = best
-
-    out = np.zeros((h, w, 3), np.uint8)                  # 1) 黑底
-    out[colr] = np.array(color, np.uint8)                # 2) 受光面铺色
-    out[dark] = np.array(BLACK, np.uint8)                # 3) 实心暗块
-    out[lines] = np.array(BLACK, np.uint8)               # 4) 墨线
-
-    if invert:
-        # 反相：纯色作底、黑作墨
-        flip = np.all(out == np.array(BLACK, np.uint8), axis=2)
-        out[:] = np.array(color, np.uint8)
-        out[~flip] = np.array(BLACK, np.uint8)
-
-    return Image.fromarray(out)
-
-
-# ---------------------------------------------------------------- poster / flat
-
-def _apply_poster(img, color=(228, 108, 52),
-                  mode='poster',
-                  tone_ratio=0.55,
-                  tone_mix=0.0,
-                  gamma=1.0,
-                  dither=0.05,
-                  subj_gate=0.20,
-                  subj_strength=0.35,
-                  subj_center=0.20,
-                  subj_sharp=0.45,
-                  subj_spectral=0.35,
-                  texture=0.85,
-                  ink_pct=96.0,
-                  ink_thick=1,
-                  ink_min=40,
-                  inner_pct=88.0,
-                  inner_thick=1,
-                  inner_min=15,
-                  inner_gate=0.35,
-                  flat_rounds=3,
-                  despeckle=40,
-                  supersample=2,
-                  invert=False):
-    """明暗二值：按直方图定比例切块，主体外压黑。"""
+def _apply_flat(img, color=(228, 108, 52),
+                tone_ratio=0.55,
+                tone_mix=0.0,
+                gamma=1.0,
+                dither=0.05,
+                texture=0.85,
+                ink_pct=96.0,
+                ink_thick=1,
+                ink_min=40,
+                flat_rounds=3,
+                despeckle=40,
+                supersample=2,
+                invert=False):
+    """纯色块二值（保留用于向后兼容 --style flat）。"""
     rgb, g, ss = _prepare_gray(img, supersample, flat_rounds, texture,
                                tone_mix, gamma)
-
-    use_subj = (mode != 'flat') and ((subj_gate > 0) or (subj_strength > 0))
-    s = None
-    if use_subj:
-        s = subject_map(g, rgb, subj_sharp, subj_center, subj_spectral,
-                        25.0 * ss / 2.0)
-
-    g2 = g if (s is None or subj_strength <= 0) else g * (1.0 - subj_strength * (1.0 - s))
-
-    t = float(np.percentile(g2, 100.0 * (1.0 - tone_ratio)))
-
-    h, w = g2.shape
+    t = float(np.percentile(g, 100.0 * (1.0 - tone_ratio)))
+    h, w = g.shape
     b = np.tile(BAYER8, (h // 8 + 1, w // 8 + 1))[:h, :w]
-    mask = (g2 - t) / max(dither, 1e-4) + b > 0
-
-    if s is not None and subj_gate > 0:
-        mask &= (s > subj_gate)
-
-    e = ink(g2, ink_pct, ink_thick, int(ink_min * ss))
-    if inner_pct > 0 and s is not None:
-        ei = ink(g, inner_pct, inner_thick, int(inner_min * ss))
-        e |= (ei & (s > max(subj_gate, inner_gate)))
+    mask = (g - t) / max(dither, 1e-4) + b > 0
+    e = ink(g, ink_pct, ink_thick, int(ink_min * ss))
     mask &= ~e
-
     mask = clean(mask, int(despeckle * ss * ss))
     mask = _supersample_mask(mask, ss)
-
     if invert:
         mask = ~mask
-
     out = np.zeros((*mask.shape, 3), np.uint8)
     out[mask] = np.array(color, np.uint8)
     return Image.fromarray(out)
 
 
-def apply_filter(img, color=(228, 108, 52), style='ink', **kw):
+def apply_filter(img, color=(228, 108, 52), style='poster', preset=None, **kw):
     """
-    统一入口。
+    统一入口（v7）。
 
-    style
-    -----
-      'ink'     先铺色、再上墨（主体显著性分割，适合人像/动物/静物）
-      'mass'    双尺度墨块（大尺度定色块黑块、小尺度墨线，任何照片都能出图）
-      'poster'  明暗二值 + 主体压黑（逆光、深背景）
-      'flat'    纯色块（风景/远景/剪影）
+    核心风格（全部走 bebop_core 干净矢量引擎）：
+      'poster' / 'poster-reverse'       纯双色界线（零额外描线，推荐）
+      'ink' / 'ink-reverse'             双色界线 + 干净连贯漫画线
+      'spotlight' / 'spotlight-reverse' 黑底主体聚焦海报（飞鸟/人像/花丛）
+      'cel' / 'cel-reverse'             三阶赛璐璐（黑 + 主色 + 高光）
 
-    其余参数见 _apply_ink / _apply_poster / ink2.render 的签名。
+    兼容别名：
+      'line' / 'line-reverse'           映射到新版 'ink' / 'ink-reverse'
+      'mass' / 'mass-reverse'           映射到新版 'poster' (preset='bold')
+      'flat'                            保留旧版纯亮度二值
+      'bands' / 'panels' / 'subject'    多色分区
     """
-    if style in ('ink', 'ink-reverse'):
-        return _apply_ink(img, color=color,
-                          invert=(style == 'ink-reverse'), **kw)
-    if style in ('mass', 'mass-reverse'):
-        import ink2
-        return ink2.apply(img, color=color,
-                          invert=(style == 'mass-reverse'), **kw)
-    if style in ('line', 'line-reverse'):
-        import ink5
-        return ink5.apply(img, color=color,
-                          invert=(style == 'line-reverse'), **kw)
-    if style in ('poster', 'flat'):
-        return _apply_poster(img, color=color, mode=style, **kw)
-    if style in ('bands', 'panels', 'subject'):
-        return apply_multicolor(img, scheme=style, **kw)
+    invert = bool(kw.pop('invert', False))
+    base_style = style
+    if style.endswith('-reverse'):
+        base_style = style[:-8]
+        invert = not invert
+
+    # 兼容旧别名 'line' -> 'ink'，'mass' -> 'poster'(bold)
+    if base_style in ('line', 'mass'):
+        if base_style == 'line':
+            base_style = 'ink'
+        else:
+            base_style = 'poster'
+            preset = preset or 'bold'
+        if 'target_dark' in kw and 'shadow_bias' not in kw:
+            kw['shadow_bias'] = float(kw.pop('target_dark')) - 0.50
+        for legacy_k in ('k', 'min_frac', 'blur_sigma_frac', 'line_frac',
+                         'simplify_frac', 'max_line_frac', 'clahe', 'clahe_tiles',
+                         'detail_frac', 'detail_thick', 'detail_budget',
+                         'mass_frac', 'mid_frac', 'blur_frac', 'ink_frac',
+                         'ink_thick_frac', 'tol', 'iters', 'flat_rounds',
+                         'texture', 'tone_mix'):
+            kw.pop(legacy_k, None)
+
+    if base_style in ('poster', 'ink', 'spotlight', 'cel'):
+        import bebop_core
+        params = bebop_core.resolve_params(base_style, preset=preset, overrides=kw)
+        return bebop_core.render(img, color=color, style=base_style,
+                                 invert=invert, **params)
+    if base_style == 'flat':
+        return _apply_flat(img, color=color, invert=invert, **kw)
+    if base_style in ('bands', 'panels', 'subject'):
+        return apply_multicolor(img, scheme=base_style, **kw)
     raise ValueError('unknown style: %s (choose from %s)' % (style, ', '.join(STYLES)))
 
 
@@ -671,100 +455,90 @@ def apply_multicolor(img, scheme='bands', palette='orange', n=4,
 # ---------------------------------------------------------------- CLI
 
 def _parse_color(s):
+    s = str(s).strip()
     if s in PRESETS:
         return PRESETS[s]
-    return tuple(int(v) for v in s.split(','))
+    h = s[1:] if s.startswith('#') else s
+    if len(h) == 6 and all(c in '0123456789abcdefABCDEF' for c in h):
+        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    if len(h) == 3 and all(c in '0123456789abcdefABCDEF' for c in h):
+        return (int(h[0] * 2, 16), int(h[1] * 2, 16), int(h[2] * 2, 16))
+    parts = [int(v.strip()) for v in s.split(',')]
+    if len(parts) != 3 or any(v < 0 or v > 255 for v in parts):
+        raise ValueError('invalid color: %r (use preset name, #RRGGBB, or R,G,B)' % s)
+    return tuple(parts)
 
 
 def _cli():
     ap = argparse.ArgumentParser(
-        description='星际牛仔 1-bit 双色海报滤镜 v6')
+        description='星际牛仔 1-bit / 3-tone 双色海报滤镜 v7')
     ap.add_argument('input', nargs='?', help='输入图片，或 --batch 的目录')
     ap.add_argument('output', nargs='?', help='输出图片路径')
     ap.add_argument('--batch', action='store_true', help='input 视为目录，批量处理')
     ap.add_argument('--outdir', default='output', help='批量输出目录')
-    ap.add_argument('--style', default='line', choices=list(STYLES),
-                    help='line=区域轮廓+连续墨线(推荐) / mass=双尺度墨块 / '
-                         'ink=显著性主体上色 / poster=明暗二值 / flat=纯色块 / '
-                         'bands,panels,subject=多色分区')
-    ap.add_argument('--preset', default='line',
-                    help='line 风格预设: line/dense/bold/punch')
+    ap.add_argument('--style', default='poster', choices=list(STYLES),
+                    help='poster=纯双色界线(默认) / ink=双色界线+漫画线 / '
+                         'spotlight=黑底主体聚焦 / cel=三阶赛璐璐 / '
+                         'line,mass,flat,bands,panels,subject=兼容模式')
+    ap.add_argument('--preset', default=None,
+                    help='风格预设（poster: clean/bold/vivid/contrast; '
+                         'ink: classic/fine/bold; spotlight: bebop/pure/drama; '
+                         'cel: anime/clean/vivid）')
     ap.add_argument('--color', default='spike',
-                    help='预设名(%s) 或 R,G,B' % '/'.join(PRESETS))
+                    help='预设名(%s)、十六进制(#e46c34 或 e46c34) 或 R,G,B' % '/'.join(PRESETS))
     ap.add_argument('--palette', default='orange',
                     help='bands 色板: %s' % '/'.join(DUO_PALETTES))
     ap.add_argument('--panels', type=int, default=4, help='panels 栏数')
-    # ink
-    ap.add_argument('--target-dark', type=float, default=0.50,
-                    help='ink: 目标黑占比（参考图 0.48~0.50，自动反解门限）')
-    ap.add_argument('--subj-gate', type=float, default=0.0,
-                    help='ink: 显式主体门限（0=按 target-dark 自动反解）')
-    ap.add_argument('--subj-spectral', type=float, default=0.35,
-                    help='谱残差权重（0=只用清晰度+中心）')
-    ap.add_argument('--bright-pct', type=float, default=35.0,
-                    help='ink: 主体内亮度百分位，只给比它亮的铺色（0=整块铺色）')
-    ap.add_argument('--dark-abs', type=float, default=0.0,
-                    help='ink: 实心暗块的绝对亮度上限（0=关闭）')
-    ap.add_argument('--ink-frac', type=float, default=0.55,
-                    help='ink: 墨线工作分辨率占长边比例')
-    ap.add_argument('--ink-thick', type=float, default=0.003,
-                    help='ink: 线宽占长边比例')
-    ap.add_argument('--grad-pct', type=float, default=0.0,
-                    help='ink: 额外梯度线分位（0=关闭，80 左右线更密）')
-    # poster
-    ap.add_argument('--tone-ratio', type=float, default=0.55,
-                    help='poster: 黑色目标占比')
-    ap.add_argument('--tone-mix', type=float, default=0.0)
-    ap.add_argument('--texture', type=float, default=0.85,
-                    help='纹理压制 0..1（碎密纹理调大）')
-    ap.add_argument('--dither', type=float, default=0.05)
-    ap.add_argument('--ink-pct', type=float, default=96.0,
-                    help='poster: 外轮廓梯度分位')
-    ap.add_argument('--inner-pct', type=float, default=88.0,
-                    help='poster: 主体内部细节分位')
-    ap.add_argument('--invert', action='store_true')
-    ap.add_argument('--max-size', type=int, default=2400, help='长边上限')
+    # v7 core params (None = use preset default)
+    ap.add_argument('--shadow', type=float, default=None,
+                    help='暗部偏移 [-0.35..+0.35]，正=更黑，负=更多纯色')
+    ap.add_argument('--clean', type=float, default=None,
+                    help='画面纯净度 [0..1]，越大越干净平滑')
+    ap.add_argument('--local-detail', type=float, default=None,
+                    help='局部五官/明暗层次 [0..1]')
+    ap.add_argument('--chroma-pop', type=float, default=None,
+                    help='色彩分离增强 [0..1]')
+    ap.add_argument('--vignette-fix', type=float, default=None,
+                    help='背景去暗角 [0..1]')
+    ap.add_argument('--ink-strength', type=float, default=None,
+                    help='漫画补线强度 [0..1]，0=纯双色界线')
+    ap.add_argument('--ink-width', type=float, default=None,
+                    help='漫画补线粗细 [1.0..4.0]')
+    ap.add_argument('--invert', action='store_true', help='反相（交换主体与背景归属）')
+    ap.add_argument('--max-size', type=int, default=2400, help='长边上限（0=不缩放）')
     ap.add_argument('--ext', default='png', choices=['png', 'jpg'])
     a = ap.parse_args()
+
+    if not a.input:
+        ap.error('请提供输入图片路径或 --batch 目录')
+
+    col = _parse_color(a.color)
 
     def run(path, dst):
         im = ImageOps.exif_transpose(Image.open(path)).convert('RGB')
         if a.max_size and max(im.size) > a.max_size:
-            k = a.max_size / max(im.size)
+            k = a.max_size / float(max(im.size))
             im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
 
-        if a.style in ('line', 'line-reverse'):
-            import ink5
-            out = apply_filter(im, color=_parse_color(a.color),
-                               style=a.style,
-                               **ink5.PRESETS.get(a.preset,
-                                                  ink5.PRESETS['line']))
-        elif a.style in ('mass', 'mass-reverse'):
-            out = apply_filter(im, color=_parse_color(a.color), style=a.style,
-                               **MASS_PRESETS.get(a.preset,
-                                                  MASS_PRESETS['classic']))
-        elif a.style == 'ink':
-            out = apply_filter(im, color=_parse_color(a.color), style='ink',
-                               target_dark=a.target_dark,
-                               subj_gate=(a.subj_gate if a.subj_gate > 0 else None),
-                               subj_spectral=a.subj_spectral,
-                               bright_pct=a.bright_pct,
-                               dark_abs=a.dark_abs, ink_frac=a.ink_frac,
-                               ink_thick_frac=a.ink_thick,
-                               grad_pct=a.grad_pct, texture=a.texture,
-                               invert=a.invert)
-        elif a.style in ('poster', 'flat'):
-            out = apply_filter(im, color=_parse_color(a.color), style=a.style,
-                               tone_ratio=a.tone_ratio, tone_mix=a.tone_mix,
-                               dither=a.dither, subj_gate=a.subj_gate,
-                               subj_spectral=a.subj_spectral,
-                               texture=a.texture, ink_pct=a.ink_pct,
-                               inner_pct=a.inner_pct, invert=a.invert)
+        core_overrides = {
+            'shadow_bias': a.shadow,
+            'cleanliness': a.clean,
+            'local_detail': a.local_detail,
+            'chroma_pop': a.chroma_pop,
+            'vignette_fix': a.vignette_fix,
+            'ink_strength': a.ink_strength,
+            'ink_width': a.ink_width,
+        }
+        core_overrides = {k: v for k, v in core_overrides.items() if v is not None}
+
+        if a.style in ('poster', 'ink', 'spotlight', 'cel', 'line', 'mass'):
+            out = apply_filter(im, color=col, style=a.style, preset=a.preset,
+                               invert=a.invert, **core_overrides)
+        elif a.style == 'flat':
+            out = apply_filter(im, color=col, style='flat', invert=a.invert)
         else:
             out = apply_multicolor(im, scheme=a.style, palette=a.palette,
-                                   n=a.panels, ink_pct=a.ink_pct,
-                                   texture=a.texture, dither=a.dither,
-                                   tone_mix=a.tone_mix)
+                                   n=a.panels)
 
         if a.ext == 'jpg':
             out.save(dst, quality=94)
