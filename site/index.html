@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bebop 1-Bit 丝网印工坊 — 星际牛仔风格双色海报生成器</title>
-  <meta name="description" content="把照片压成干净、锐利的《星际牛仔》风格 1-bit 双色与 3-tone 赛璐璐丝网印海报。纯浏览器本地 Web Worker 实时计算，零上传，支持 0ms 专色换色与 2×2 四色拼图导出。">
+  <title>Bebop 丝网印工坊 — 星际牛仔风格双色海报生成器</title>
+  <meta name="description" content="把照片变成干净、锐利的《星际牛仔》风格双色与三色丝网印海报。全程在浏览器本地处理，零上传，支持即时换色与原寸、四色拼图导出。">
   <meta name="theme-color" content="#F2ECE1">
   <link rel="canonical" href="https://bebop.qxtime.dev/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -12,16 +12,16 @@
   <link rel="apple-touch-icon" href="/icon-180.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Bebop 1-Bit 丝网印工坊 — 星际牛仔风格双色海报生成器">
-  <meta property="og:description" content="纯浏览器本地运算的 1-bit / 3-tone Notan 丝网印海报工坊：CIE Lab Rolling Guidance 去噪、0ms 专色油墨换色、原寸与 2×2 四色拼图一键导出。">
+  <meta property="og:title" content="Bebop 丝网印工坊 — 星际牛仔风格双色海报生成器">
+  <meta property="og:description" content="把照片变成干净、锐利的《星际牛仔》风格双色与三色丝网印海报，全程浏览器本地运行，零上传。">
   <meta property="og:url" content="https://bebop.qxtime.dev/">
   <meta property="og:image" content="https://bebop.qxtime.dev/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <script src="js/init.js?v=b9f145993a"></script>
-  <link rel="stylesheet" href="css/style.css?v=66d7943a35">
+  <link rel="stylesheet" href="css/style.css?v=310d0985fd">
   <link rel="prefetch" href="js/bebop.worker.js?v=aa4c1306da" data-worker>
   <script defer src="js/bebop-engine.js?v=97d3c97d06"></script>
-  <script defer src="js/app.js?v=d2c0a407d1"></script>
+  <script defer src="js/app.js?v=233a23173e"></script>
 </head>
 <body>
   <a class="skip-link" href="#workshop">跳到丝网印工坊</a>
@@ -39,9 +39,8 @@
             </svg>
           </span>
           <span class="brand-stamp__title">BEBOP // 1-BIT</span>
-          <span class="brand-stamp__sub">SILKSCREEN v7</span>
         </a>
-        <div class="live-spot-pill" aria-live="polite" title="当前专色油墨（整站同步套印）">
+        <div class="live-spot-pill" aria-live="polite" title="当前专色油墨">
           <span class="live-spot-pill__chip" aria-hidden="true"></span>
           <span id="liveSpotText">SPIKE · #E46C34</span>
         </div>
@@ -50,8 +49,8 @@
       <nav class="press-nav" aria-label="站点导航">
         <div class="press-nav__links">
           <a class="press-nav__link" href="#workshop">在线工坊</a>
-          <a class="press-nav__link" href="#styles">四风格</a>
-          <a class="press-nav__link" href="#cli">CLI &amp; 开源</a>
+          <a class="press-nav__link" href="#styles">四种风格</a>
+          <a class="press-nav__link" href="tech.html">技术介绍</a>
         </div>
         <button id="themeToggle" class="btn-flat" type="button" aria-label="切换纸本与暗房主题">暗房模式</button>
         <a class="btn-flat" href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -62,34 +61,20 @@
   <main id="top">
     <section class="masthead">
       <div class="wrap masthead__grid">
-        <div>
+        <div class="masthead__copy">
           <div class="kicker">
             <span class="kicker__bar" aria-hidden="true"></span>
-            <span>SESSION // 01 · NOTAN SILKSCREEN PRESS</span>
+            <span>SILKSCREEN POSTER WORKSHOP</span>
           </div>
           <h1 class="masthead__title">把照片压成<span class="spot-highlight">两色爵士海报</span></h1>
           <p class="masthead__desc">
-            《星际牛仔》风格 1-bit 双色与 3-tone 赛璐璐丝网印工坊。基于 CIE Lab Rolling Guidance 去杂讯与均值曲率流 SDF，全程在本地浏览器 Web Worker 运算，不上传任何照片。
+            模仿《星际牛仔》片头风格的丝网印海报工坊。选一张照片、挑一种专色油墨，在浏览器本地直接生成干净锐利的双色海报，照片不会离开你的设备。
           </p>
         </div>
 
-        <div class="spec-plate" aria-label="核心规格">
-          <div class="spec-cell">
-            <span class="spec-cell__k">ENGINE</span>
-            <span class="spec-cell__v">v7.0 纯本地 JS Worker</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-cell__k">PALETTE</span>
-            <span class="spec-cell__v">严格 2 色 / 3-Tone</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-cell__k">SPOT RE-INK</span>
-            <span class="spec-cell__v">0ms 解耦套印换色</span>
-          </div>
-          <div class="spec-cell">
-            <span class="spec-cell__k">PRIVACY</span>
-            <span class="spec-cell__v">零上传 · 离线可用</span>
-          </div>
+        <div class="masthead__aside">
+          <a class="btn-secondary" href="tech.html">了解原理与技术介绍 →</a>
+          <span class="masthead__hint">纯浏览器本地处理 · 零上传 · 免费开源</span>
         </div>
       </div>
     </section>
@@ -99,31 +84,31 @@
         <div class="sample-strip">
           <div class="sample-list" role="group" aria-label="内置实拍样片">
             <button class="sample-btn" type="button" data-sample="water_tower" aria-pressed="true">
-              <img class="sample-btn__thumb" src="samples/water_tower.webp" alt="水塔样片缩略图" width="34" height="34">
+              <img class="sample-btn__thumb" src="samples/water_tower.webp" alt="水塔样片缩略图" width="38" height="38">
               <span class="sample-btn__meta">
                 <span class="sample-btn__name">水塔</span>
-                <span class="sample-btn__tag">POSTER</span>
+                <span class="sample-btn__tag">双色界线</span>
               </span>
             </button>
             <button class="sample-btn" type="button" data-sample="cat_wall" aria-pressed="false">
-              <img class="sample-btn__thumb" src="samples/cat_wall.webp" alt="墙上猫样片缩略图" width="34" height="34">
+              <img class="sample-btn__thumb" src="samples/cat_wall.webp" alt="墙上猫样片缩略图" width="38" height="38">
               <span class="sample-btn__meta">
                 <span class="sample-btn__name">墙上猫</span>
-                <span class="sample-btn__tag">INK</span>
+                <span class="sample-btn__tag">硬边漫线</span>
               </span>
             </button>
             <button class="sample-btn" type="button" data-sample="red_flower" aria-pressed="false">
-              <img class="sample-btn__thumb" src="samples/red_flower.webp" alt="红花样片缩略图" width="34" height="34">
+              <img class="sample-btn__thumb" src="samples/red_flower.webp" alt="红花样片缩略图" width="38" height="38">
               <span class="sample-btn__meta">
                 <span class="sample-btn__name">红花</span>
-                <span class="sample-btn__tag">SPOTLIGHT</span>
+                <span class="sample-btn__tag">主体压黑</span>
               </span>
             </button>
             <button class="sample-btn" type="button" data-sample="rooftop" aria-pressed="false">
-              <img class="sample-btn__thumb" src="samples/rooftop.webp" alt="天台样片缩略图" width="34" height="34">
+              <img class="sample-btn__thumb" src="samples/rooftop.webp" alt="天台样片缩略图" width="38" height="38">
               <span class="sample-btn__meta">
                 <span class="sample-btn__name">天台</span>
-                <span class="sample-btn__tag">CEL 3-TONE</span>
+                <span class="sample-btn__tag">三阶赛璐璐</span>
               </span>
             </button>
           </div>
@@ -131,7 +116,7 @@
           <div class="upload-group">
             <label class="btn-upload" for="fileInput">+ 载入本地照片</label>
             <input id="fileInput" class="sr-input" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
-            <span class="upload-note">支持拖拽 / Ctrl+V 粘贴 · 零上传</span>
+            <span class="upload-hint">支持拖入或 Ctrl+V 粘贴</span>
           </div>
         </div>
 
@@ -165,33 +150,33 @@
 
               <div id="busyPill" class="busy-pill" aria-live="polite">
                 <svg class="busy-pill__reg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
-                <span>印版计算中…</span>
+                <span>制版中…</span>
               </div>
 
               <div id="canvasFrame" class="canvas-frame" data-view="split">
                 <canvas id="origCanvas" width="853" height="1280" aria-label="原始照片预览"></canvas>
-                <canvas id="outCanvas" width="853" height="1280" aria-label="Bebop 1-bit 丝网印成品"></canvas>
+                <canvas id="outCanvas" width="853" height="1280" aria-label="Bebop 丝网印成品"></canvas>
                 <div class="squeegee-clip" aria-hidden="true">
                   <div id="squeegeeBlade" class="squeegee-blade"></div>
                 </div>
-                <span class="split-badge split-badge--left">ORIG 原图</span>
-                <span class="split-badge split-badge--right">SILKSCREEN 成品</span>
+                <span class="split-badge split-badge--left">原图</span>
+                <span class="split-badge split-badge--right">成品</span>
                 <div id="splitCurtain" class="split-curtain" role="slider" tabindex="0" aria-label="拖动分屏对比线" aria-valuemin="0" aria-valuemax="100" aria-valuenow="28">
                   <div class="split-handle" aria-hidden="true">◀▶</div>
                 </div>
               </div>
 
-              <div class="drop-veil" aria-hidden="true">松手即刻制版 · 零上传本地运算</div>
+              <div class="drop-veil" aria-hidden="true">松手即刻生成 · 本地处理不上传</div>
             </div>
           </div>
 
-          <!-- Right: 2-Tier Silkscreen Control Rack -->
+          <!-- Right: Silkscreen Control Rack -->
           <aside class="rack" aria-label="印版控制面板">
-            <!-- Tier 1A: Style & Preset -->
+            <!-- 01: Style & Preset -->
             <div class="rack-sec">
               <div class="rack-head">
-                <span class="rack-title">01 · 印版风格 STYLE</span>
-                <span id="toneCountBadge" class="rack-badge">严格 2 色</span>
+                <span class="rack-title">01 · 选择风格</span>
+                <span id="toneCountBadge" class="rack-badge">2 色</span>
               </div>
               <div class="style-grid" role="group" aria-label="核心风格">
                 <button class="style-card" type="button" data-style="poster" aria-pressed="true">
@@ -226,11 +211,10 @@
               <div id="presetRow" class="preset-row" role="group" aria-label="风格预设"></div>
             </div>
 
-            <!-- Tier 1B: Spot Color Ink (0ms re-ink!) -->
+            <!-- 02: Spot Color Ink -->
             <div class="rack-sec">
               <div class="rack-head">
-                <span class="rack-title">02 · 专色油墨 SPOT INK</span>
-                <span class="rack-badge">0ms 整站套印</span>
+                <span class="rack-title">02 · 专色油墨</span>
               </div>
               <div id="swatchGrid" class="swatch-grid" role="group" aria-label="官方专色油墨"></div>
               <div class="ink-extras">
@@ -239,31 +223,30 @@
                   <input id="hexInput" class="hex-input" type="text" value="#E46C34" maxlength="7" spellcheck="false" aria-label="自定义十六进制专色">
                 </div>
                 <div class="dark-ink-row" role="group" aria-label="暗部底墨">
-                  <span>暗墨</span>
-                  <button class="dark-dot" type="button" data-dark="#000000" style="background:#000000" title="纯黑 #000000" aria-label="暗墨 纯黑" aria-pressed="true"></button>
-                  <button class="dark-dot" type="button" data-dark="#141312" style="background:#141312" title="炭墨 #141312" aria-label="暗墨 炭墨" aria-pressed="false"></button>
-                  <button class="dark-dot" type="button" data-dark="#0B1221" style="background:#0B1221" title="靛黑 #0B1221" aria-label="暗墨 靛黑" aria-pressed="false"></button>
+                  <span>底墨</span>
+                  <button class="dark-dot" type="button" data-dark="#000000" style="background:#000000" title="纯黑 #000000" aria-label="底墨 纯黑" aria-pressed="true"></button>
+                  <button class="dark-dot" type="button" data-dark="#141312" style="background:#141312" title="炭墨 #141312" aria-label="底墨 炭墨" aria-pressed="false"></button>
+                  <button class="dark-dot" type="button" data-dark="#0B1221" style="background:#0B1221" title="靛黑 #0B1221" aria-label="底墨 靛黑" aria-pressed="false"></button>
                 </div>
               </div>
             </div>
 
-            <!-- Tier 1C: Core Sliders + Invert -->
+            <!-- 03: Basic Adjustments -->
             <div class="rack-sec">
               <div class="rack-head">
-                <span class="rack-title">03 · 曝光与纯净度</span>
-                <span class="rack-badge">核心调节</span>
+                <span class="rack-title">03 · 明暗与干净度</span>
               </div>
               <div class="slider-list">
                 <div class="slider-item">
                   <div class="slider-meta">
-                    <label class="slider-label" for="sShadow">暗部偏移 <small>Shadow</small></label>
+                    <label class="slider-label" for="sShadow">暗部比重</label>
                     <span id="vShadow" class="slider-val">0.00</span>
                   </div>
                   <input id="sShadow" type="range" min="-0.35" max="0.35" step="0.01" value="0">
                 </div>
                 <div class="slider-item">
                   <div class="slider-meta">
-                    <label class="slider-label" for="sClean">画面纯净度 <small>Cleanliness</small></label>
+                    <label class="slider-label" for="sClean">画面纯净度</label>
                     <span id="vClean" class="slider-val">0.52</span>
                   </div>
                   <input id="sClean" type="range" min="0" max="1" step="0.01" value="0.52">
@@ -273,48 +256,48 @@
               <div class="toggle-row">
                 <label class="check-wrap">
                   <input id="chkInvert" type="checkbox">
-                  <span>反相 Invert（黑白归属对调）</span>
+                  <span>黑白反相</span>
                 </label>
                 <button id="resetBtn" class="btn-flat" type="button">重置</button>
               </div>
             </div>
 
-            <!-- Tier 2: Collapsible Advanced Craft Drawer -->
+            <!-- 04: Collapsible Fine Tuning Drawer -->
             <details id="advancedDrawer" class="advanced-drawer">
-              <summary>04 · 高级工艺 ADVANCED CRAFT</summary>
+              <summary>04 · 更多细节微调</summary>
               <div class="advanced-body">
                 <div class="slider-list">
                   <div class="slider-item">
                     <div class="slider-meta">
-                      <label class="slider-label" for="sLocal">五官与立体 <small>Local Detail</small></label>
+                      <label class="slider-label" for="sLocal">局部立体感</label>
                       <span id="vLocal" class="slider-val">0.45</span>
                     </div>
                     <input id="sLocal" type="range" min="0" max="1" step="0.01" value="0.45">
                   </div>
                   <div class="slider-item">
                     <div class="slider-meta">
-                      <label class="slider-label" for="sChroma">色彩分离 <small>Chroma Pop</small></label>
+                      <label class="slider-label" for="sChroma">色彩分离度</label>
                       <span id="vChroma" class="slider-val">0.35</span>
                     </div>
                     <input id="sChroma" type="range" min="0" max="1" step="0.01" value="0.35">
                   </div>
                   <div class="slider-item">
                     <div class="slider-meta">
-                      <label class="slider-label" for="sVignette">背景去暗角 <small>Vignette Fix</small></label>
+                      <label class="slider-label" for="sVignette">均匀背景亮度</label>
                       <span id="vVignette" class="slider-val">0.65</span>
                     </div>
                     <input id="sVignette" type="range" min="0" max="1" step="0.01" value="0.65">
                   </div>
                   <div class="slider-item">
                     <div class="slider-meta">
-                      <label class="slider-label" for="sInkStr">漫画补线强度 <small>Ink Strength</small></label>
+                      <label class="slider-label" for="sInkStr">漫画线条强度</label>
                       <span id="vInkStr" class="slider-val">0.00</span>
                     </div>
                     <input id="sInkStr" type="range" min="0" max="1" step="0.01" value="0">
                   </div>
                   <div class="slider-item">
                     <div class="slider-meta">
-                      <label class="slider-label" for="sInkW">补线粗细 <small>Ink Width</small></label>
+                      <label class="slider-label" for="sInkW">线条粗细</label>
                       <span id="vInkW" class="slider-val">1.8 px</span>
                     </div>
                     <input id="sInkW" type="range" min="1.0" max="4.0" step="0.1" value="1.8">
@@ -324,27 +307,27 @@
             </details>
           </aside>
 
-          <!-- Full-Width Export & Shortcut Bar spanning both columns -->
+          <!-- Full-Width Export & Shortcut Bar -->
           <div class="proof-footer proof-footer--full">
             <div class="export-actions">
               <button id="exportPngBtn" class="btn-primary" type="button">↓ 导出原寸 PNG</button>
               <button id="exportCollageBtn" class="btn-secondary" type="button">⊞ 导出 2×2 四色拼图</button>
               <button id="copyPngBtn" class="btn-secondary" type="button">复制成品</button>
             </div>
-            <span class="kbd-hint">按住 <kbd>Space</kbd> 临时看原图</span>
+            <span class="kbd-hint">按住 <kbd>Space</kbd> 对比原图</span>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="styles" class="band" aria-label="四种印版风格与原理">
+    <section id="styles" class="band" aria-label="四种印版风格">
       <div class="wrap">
         <div class="band-head">
           <div>
-            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>PLATE INDEX // 04 STYLES</span></div>
-            <h2 class="band-title">四种印版风格，点卡片即刻试印</h2>
+            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>FOUR PLATES</span></div>
+            <h2 class="band-title">四种风格，点卡片直接试印</h2>
           </div>
-          <p class="band-sub">放弃老式灰度等高线与随机 k-means，用 Notan 明暗大关系直接切出干净、无脏点的爵士海报分界。</p>
+          <p class="band-sub">每种风格都针对不同照片构图调校过，不留杂乱噪点，直接切出干净的版画色块。</p>
         </div>
 
         <div class="cards-4">
@@ -360,7 +343,7 @@
               <h3 class="note-card__name">POSTER</h3>
               <div class="note-card__zh">双色界线 · 默认</div>
             </div>
-            <p class="note-card__p">零额外描线，完全依靠黑与专色的平滑曲率分界勾勒轮廓。适合建筑、剪影、强几何画面。</p>
+            <p class="note-card__p">不额外勾线，只靠纯黑与专色的大块分界勾勒轮廓。最适合建筑、剪影和几何感强的画面。</p>
             <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「水塔」试印</span>
           </button>
 
@@ -376,7 +359,7 @@
               <h3 class="note-card__name">INK</h3>
               <div class="note-card__zh">硬边漫线</div>
             </div>
-            <p class="note-card__p">在双色界线之上叠加 Di Zenzo 彩色梯度提取的稀疏长结构漫画线，胡须、轮廓与砖缝更利落。</p>
+            <p class="note-card__p">在双色色块上叠加利落的黑色漫画轮廓线，胡须、毛发、砖缝与人物边缘都更清晰。</p>
             <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「墙上猫」试印</span>
           </button>
 
@@ -392,7 +375,7 @@
               <h3 class="note-card__name">SPOTLIGHT</h3>
               <div class="note-card__zh">主体压黑</div>
             </div>
-            <p class="note-card__p">浅景深与逆光主体专用：自动识别清晰焦平面与高彩主体，将虚化背景整体压成纯粹的黑幕。</p>
+            <p class="note-card__p">专为浅景深与逆光照片准备：把虚化杂乱的背景整片压成纯黑，让清晰的主角直接跳出来。</p>
             <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「红花」试印</span>
           </button>
 
@@ -408,74 +391,24 @@
               <h3 class="note-card__name">CEL</h3>
               <div class="note-card__zh">三阶赛璐璐</div>
             </div>
-            <p class="note-card__p">墨黑 + 深专色 + 亮高光三色平涂，复刻 90 年代手绘动画赛璐璐分格质感，保留高光体块。</p>
+            <p class="note-card__p">纯黑、深专色与亮高光三层平涂，复刻 90 年代手绘动画赛璐璐的分色质感，保留高光体块。</p>
             <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「天台」试印</span>
           </button>
-        </div>
-
-        <div class="pipe-grid">
-          <article class="pipe-box bebop-reveal">
-            <span class="pipe-box__num">STEP 01</span>
-            <h3 class="pipe-box__title">Lab Rolling Guidance 抽象去噪</h3>
-            <p class="pipe-box__desc">在 CIE Lab 空间用 He &amp; Sun 快速彩色引导滤波迭代抹除地砖颗粒与散景碎点，同时精准回吸附真实物体色边。</p>
-          </article>
-          <article class="pipe-box bebop-reveal">
-            <span class="pipe-box__num">STEP 02</span>
-            <h3 class="pipe-box__title">Notan 双色界线 &amp; 均值曲率流</h3>
-            <p class="pipe-box__desc">边缘加权去暗角消除天空假色带，双极性去孤岛/去针孔后做 SDF 均值曲率平滑，让 2 色分界像手工刻版般圆润。</p>
-          </article>
-          <article class="pipe-box bebop-reveal">
-            <span class="pipe-box__num">STEP 03</span>
-            <h3 class="pipe-box__title">连续场升采样 &amp; 0ms 专色分离</h3>
-            <p class="pipe-box__desc">导出原寸 PNG 时对连续 SDF 场做双三次升采样再硬切 0.5，4K 同样无锯齿；分层掩码与油墨彻底解耦，换色 0ms。</p>
-          </article>
         </div>
       </div>
     </section>
 
-    <section id="cli" class="band" aria-label="命令行与开源仓库">
+    <section class="band band--compact" aria-label="技术介绍与本地版入口">
       <div class="wrap">
-        <div class="band-head">
-          <div>
-            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>PYTHON CLI // BATCH PRESS</span></div>
-            <h2 class="band-title">需要 4K 整夹批处理或本地桌面 Web UI？</h2>
+        <div class="tech-callout bebop-reveal">
+          <div class="tech-callout__copy">
+            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>UNDER THE HOOD &amp; CLI</span></div>
+            <h2 class="band-title">想了解背后的图像处理原理，或批量处理整夹照片？</h2>
+            <p class="band-sub">算法管线拆解、跨分辨率一致性测试，以及开源 Python 命令行与本地桌面版说明，全部整理在技术介绍页。</p>
           </div>
-          <p class="band-sub">网页端与开源仓库共用同套 v7 数学管线（实测四风格像素一致率 97.2%–99.8%）。</p>
-        </div>
-
-        <div class="cli-grid">
-          <div class="code-card">
-            <div class="code-card__head">
-              <span>BASH / POWERSHELL · cowboy_bebop_style</span>
-              <button id="copyCliBtn" class="btn-copy-code" type="button">复制命令</button>
-            </div>
-            <pre id="cliSnippet"><span class="cm"># 1. 克隆并安装依赖（Python + NumPy + OpenCV + Pillow）</span>
-git clone https://github.com/QIXIANG-258/cowboy_bebop_style.git
-cd cowboy_bebop_style &amp;&amp; pip install -r requirements.txt
-
-<span class="cm"># 2. 启动本地暗房网页界面（无损索引色 PNG + 滚轮缩放）</span>
-<span class="kw">python</span> ui/server.py
-
-<span class="cm"># 3. 命令行单图 / 整文件夹批量制版</span>
-<span class="kw">python</span> cowboy1bit.py photo.jpg out.png --style poster --color spike
-<span class="kw">python</span> cowboy1bit.py --batch ./photos --outdir ./posters --style ink --color blue</pre>
-          </div>
-
-          <div class="repo-card">
-            <div>
-              <h3>QIXIANG-258 / cowboy_bebop_style</h3>
-              <p>Apache-2.0 开源。除本在线工坊外，仓库同时附带无损索引色 PNG 导出、100% 确定性自动化校验脚本与本地暗房桌面界面。</p>
-            </div>
-            <ul class="fact-list">
-              <li>100% 确定性输出（同图连跑 0 像素漂移）</li>
-              <li>1k / 2k 跨分辨率像素一致率 99.4%–99.9%</li>
-              <li>内置 8 种经典专色与任意 #HEX / RGB</li>
-              <li>支持 PyInstaller 打包免环境便携版</li>
-            </ul>
-            <div class="repo-links">
-              <a class="btn-primary" href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">查看 GitHub 仓库 ↗</a>
-              <a class="btn-secondary" href="https://universe.qxtime.dev/">返回 QX_t1me 星系</a>
-            </div>
+          <div class="tech-callout__actions">
+            <a class="btn-primary" href="tech.html">进入技术介绍 →</a>
+            <a class="btn-secondary" href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
           </div>
         </div>
       </div>
@@ -484,7 +417,7 @@ cd cowboy_bebop_style &amp;&amp; pip install -r requirements.txt
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <div>BEBOP // 1-BIT SILKSCREEN PRESS · v7.0 · <a href="https://universe.qxtime.dev/">universe.qxtime.dev</a> · <a href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">Apache-2.0</a></div>
+      <div>BEBOP // 1-BIT SILKSCREEN · <a href="tech.html">技术介绍</a> · <a href="https://universe.qxtime.dev/">universe.qxtime.dev</a> · <a href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">Apache-2.0</a></div>
       <div id="footerCowboy" class="footer-signoff">SEE YOU SPACE COWBOY...</div>
     </div>
   </footer>

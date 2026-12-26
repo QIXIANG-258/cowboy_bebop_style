@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>技术介绍 — Bebop 1-Bit 丝网印工坊</title>
+  <meta name="description" content="Bebop v7.0 丝网印海报算法原理拆解：CIE Lab Rolling Guidance 抽象去噪、Notan 双色界线、均值曲率流 SDF 平滑、0ms 专色解耦套印，以及开源 Python CLI 与本地桌面版说明。">
+  <meta name="theme-color" content="#F2ECE1">
+  <link rel="canonical" href="https://bebop.qxtime.dev/tech.html">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="js/init.js?v=b9f145993a"></script>
+  <link rel="stylesheet" href="css/style.css?v=310d0985fd">
+  <script defer src="js/tech.js?v=b607db1f12"></script>
+</head>
+<body>
+  <a class="skip-link" href="#pipeline">跳到算法管线</a>
+
+  <header class="press-bar">
+    <div class="wrap press-bar__inner">
+      <div class="press-bar__left">
+        <a class="back-universe" href="https://universe.qxtime.dev/" title="返回 QX_t1me 星系导航">← universe</a>
+        <a class="brand-stamp" href="index.html">
+          <span class="reg-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="7"/>
+              <line x1="12" y1="1" x2="12" y2="23"/>
+              <line x1="1" y1="12" x2="23" y2="12"/>
+            </svg>
+          </span>
+          <span class="brand-stamp__title">BEBOP // 1-BIT</span>
+        </a>
+        <div class="live-spot-pill" aria-live="polite" title="当前专色油墨">
+          <span class="live-spot-pill__chip" aria-hidden="true"></span>
+          <span id="liveSpotText">SPIKE · #E46C34</span>
+        </div>
+      </div>
+
+      <nav class="press-nav" aria-label="站点导航">
+        <div class="press-nav__links">
+          <a class="press-nav__link" href="index.html#workshop">在线工坊</a>
+          <a class="press-nav__link" href="index.html#styles">四种风格</a>
+          <a class="press-nav__link" href="tech.html" aria-current="page">技术介绍</a>
+        </div>
+        <button id="themeToggle" class="btn-flat" type="button" aria-label="切换纸本与暗房主题">暗房模式</button>
+        <a class="btn-flat" href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="masthead">
+      <div class="wrap masthead__grid">
+        <div class="masthead__copy">
+          <div class="kicker">
+            <span class="kicker__bar" aria-hidden="true"></span>
+            <span>TECHNICAL ARCHITECTURE // ENGINE v7.0</span>
+          </div>
+          <h1 class="masthead__title">算法管线与<span class="spot-highlight">技术介绍</span></h1>
+          <p class="masthead__desc">
+            Bebop 放弃传统灰度阈值、等高线描边与随机 k-means，改用 CIE Lab Rolling Guidance 去噪与均值曲率流 SDF 构建 100% 确定性的 Notan 丝网印分界。网页版 Web Worker 与 Python CLI 共用同套 v7.0 数学管线。
+          </p>
+        </div>
+
+        <div class="masthead__aside">
+          <a class="btn-primary" href="index.html">← 返回在线工坊</a>
+          <span class="masthead__hint">网页版与 Python 版像素一致率 97.2%–99.8%</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band--compact" aria-label="核心规格">
+      <div class="wrap">
+        <div class="spec-plate">
+          <div class="spec-cell">
+            <span class="spec-cell__k">ENGINE</span>
+            <span class="spec-cell__v">v7.0 纯本地 JS Worker</span>
+            <span class="spec-cell__note">离线后台线程运算，不阻塞主线程交互，零服务器上传。</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-cell__k">PALETTE</span>
+            <span class="spec-cell__v">严格 2 色 / 3-Tone</span>
+            <span class="spec-cell__note">杜绝灰阶残影与噪点碎斑，输出纯正 1-bit / 赛璐璐色块。</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-cell__k">SPOT RE-INK</span>
+            <span class="spec-cell__v">0ms 解耦套印换色</span>
+            <span class="spec-cell__note">几何分层掩码与油墨色彩解耦，切色与取色器拖动瞬时重绘。</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-cell__k">DETERMINISM</span>
+            <span class="spec-cell__v">0 像素漂移</span>
+            <span class="spec-cell__note">同图连跑 100% 一致；1k 与 2k 跨分辨率一致率 99.4%–99.9%。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline" class="band" aria-label="三步核心数学管线">
+      <div class="wrap">
+        <div class="band-head">
+          <div>
+            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>THREE-STAGE PIPELINE</span></div>
+            <h2 class="band-title">从照片到丝网印版的三步处理管线</h2>
+          </div>
+          <p class="band-sub">所有步骤均在固定工作分辨率下完成几何抽象，最终导出原寸时基于连续距离场无锯齿升采样。</p>
+        </div>
+
+        <div class="pipe-grid">
+          <article class="pipe-box bebop-reveal">
+            <span class="pipe-box__num">STEP 01</span>
+            <h3 class="pipe-box__title">CIE Lab Rolling Guidance 抽象去噪</h3>
+            <p class="pipe-box__desc">在感知均匀的 CIE Lab 色彩空间中，以 He &amp; Sun 快速彩色引导滤波做多轮滚动引导迭代：彻底抹除地砖颗粒、树叶碎纹与散景杂讯，同时精准回吸附真实物体的强色边界。</p>
+          </article>
+          <article class="pipe-box bebop-reveal">
+            <span class="pipe-box__num">STEP 02</span>
+            <h3 class="pipe-box__title">Notan 双色界线 &amp; 均值曲率流 SDF</h3>
+            <p class="pipe-box__desc">先做边缘加权去暗角消除天空与白墙的假色带，再结合局部对比度与色度分离度做 Notan 二值划分；双极性去孤岛、去针孔后对连续符号距离场（SDF）施加均值曲率流平滑，使双色分界如手工刻版般圆润利落。</p>
+          </article>
+          <article class="pipe-box bebop-reveal">
+            <span class="pipe-box__num">STEP 03</span>
+            <h3 class="pipe-box__title">连续场双三次升采样 &amp; 0ms 专色分离</h3>
+            <p class="pipe-box__desc">导出原寸 PNG 时不对二值掩码做最近邻放大，而是对连续 SDF 场执行双三次升采样后再于 0.5 硬切，4K 画面同样零锯齿；离散色阶与专色油墨彻底分离，切换任意专色或自定义 #HEX 仅需 0ms 着色。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="modes" class="band" aria-label="四种印版算法差异">
+      <div class="wrap">
+        <div class="band-head">
+          <div>
+            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>PLATE ALGORITHMS</span></div>
+            <h2 class="band-title">四种印版风格的底层算法差异</h2>
+          </div>
+          <p class="band-sub">共享同一套 Rolling Guidance 预处理与 SDF 平滑引擎，根据风格叠加不同特征提取分支。</p>
+        </div>
+
+        <div class="algo-table-wrap bebop-reveal">
+          <table class="algo-table">
+            <thead>
+              <tr>
+                <th>印版</th>
+                <th>色阶</th>
+                <th>核心算法机制</th>
+                <th>内置预设</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="algo-table__code">PLATE 01 · POSTER</span></td>
+                <td>严格 2 色</td>
+                <td>零额外描线，纯靠 Notan 明暗大关系 + SDF 均值曲率平滑构成干净的双色边界，适合建筑、剪影与强几何构图。</td>
+                <td><span class="algo-table__code">clean / bold / vivid / contrast</span></td>
+              </tr>
+              <tr>
+                <td><span class="algo-table__code">PLATE 02 · INK</span></td>
+                <td>严格 2 色</td>
+                <td>在双色界线之上引入 Di Zenzo 彩色结构张量梯度，筛选长连通、高置信度结构漫画线并压黑叠加，保留胡须与建筑轮廓。</td>
+                <td><span class="algo-table__code">classic / bold / fine</span></td>
+              </tr>
+              <tr>
+                <td><span class="algo-table__code">PLATE 03 · SPOTLIGHT</span></td>
+                <td>严格 2 色</td>
+                <td>结合局部清晰度响应与高饱和色度显著性定位焦平面主体，自动压低失焦虚化背景权重，将背景整体压入纯黑幕。</td>
+                <td><span class="algo-table__code">bebop / pure / drama</span></td>
+              </tr>
+              <tr>
+                <td><span class="algo-table__code">PLATE 04 · CEL</span></td>
+                <td>严格 3 色</td>
+                <td>双阈值连续场切分出暗墨底 + 深专色中间调 + 亮高光体块三阶平涂，复刻 90 年代手绘动画赛璐璐分色层次。</td>
+                <td><span class="algo-table__code">anime / bold / contrast</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="cli" class="band" aria-label="命令行与开源仓库">
+      <div class="wrap">
+        <div class="band-head">
+          <div>
+            <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>PYTHON CLI // BATCH PRESS</span></div>
+            <h2 class="band-title">Python 命令行批处理与本地桌面暗房</h2>
+          </div>
+          <p class="band-sub">需要 4K 整夹批量出图、无损索引色 PNG 或本地桌面 Web UI 时，可直接运行开源 Python 版本。</p>
+        </div>
+
+        <div class="cli-grid">
+          <div class="code-card bebop-reveal">
+            <div class="code-card__head">
+              <span>BASH / POWERSHELL · cowboy_bebop_style</span>
+              <button id="copyCliBtn" class="btn-copy-code" type="button">复制命令</button>
+            </div>
+            <pre id="cliSnippet"><span class="cm"># 1. 克隆并安装依赖（Python + NumPy + OpenCV + Pillow）</span>
+git clone https://github.com/QIXIANG-258/cowboy_bebop_style.git
+cd cowboy_bebop_style &amp;&amp; pip install -r requirements.txt
+
+<span class="cm"># 2. 启动本地暗房网页界面（无损索引色 PNG + 滚轮缩放）</span>
+<span class="kw">python</span> ui/server.py
+
+<span class="cm"># 3. 命令行单图 / 整文件夹批量制版</span>
+<span class="kw">python</span> cowboy1bit.py photo.jpg out.png --style poster --color spike
+<span class="kw">python</span> cowboy1bit.py --batch ./photos --outdir ./posters --style ink --color blue</pre>
+          </div>
+
+          <div class="repo-card bebop-reveal">
+            <div>
+              <h3>QIXIANG-258 / cowboy_bebop_style</h3>
+              <p>Apache-2.0 开源。除本在线工坊外，仓库同时附带无损索引色 PNG 导出、100% 确定性自动化校验脚本与本地暗房桌面界面。</p>
+            </div>
+            <ul class="fact-list">
+              <li>100% 确定性输出（同图连跑 0 像素漂移）</li>
+              <li>1k / 2k 跨分辨率像素一致率 99.4%–99.9%</li>
+              <li>网页端与 Python 版四风格一致率 97.2%–99.8%</li>
+              <li>支持 PyInstaller 打包免环境便携版</li>
+            </ul>
+            <div class="repo-links">
+              <a class="btn-primary" href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">查看 GitHub 仓库 ↗</a>
+              <a class="btn-secondary" href="index.html">← 回到在线工坊</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>BEBOP // 1-BIT SILKSCREEN · v7.0 · <a href="index.html">在线工坊</a> · <a href="https://universe.qxtime.dev/">universe.qxtime.dev</a> · <a href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">Apache-2.0</a></div>
+      <div id="footerCowboy" class="footer-signoff">SEE YOU SPACE COWBOY...</div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

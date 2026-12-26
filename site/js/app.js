@@ -161,6 +161,9 @@
     rootStyle.setProperty("--spot", norm);
     rootStyle.setProperty("--spot-ink", spotInk);
     rootStyle.setProperty("--spot-mark", spotMark);
+    try {
+      localStorage.setItem("qx_bebop_spot", JSON.stringify({ hex: norm, name: label || "CUSTOM" }));
+    } catch (_) {}
 
     state.spotHex = norm;
     state.spotName = label || "CUSTOM";
@@ -213,7 +216,7 @@
   function updateTelemetry() {
     if (!state.origWidth) return;
     var tones = state.style === "cel" ? "3 色" : "2 色";
-    toneCountBadge.textContent = state.style === "cel" ? "严格 3 色" : "严格 2 色";
+    toneCountBadge.textContent = tones;
     telemetryText.textContent =
       state.style.toUpperCase() + " · " +
       state.origWidth + "×" + state.origHeight + " · " +
@@ -400,7 +403,7 @@
       btn.className = "preset-pill";
       btn.dataset.preset = key;
       btn.setAttribute("aria-pressed", state.preset === key ? "true" : "false");
-      btn.textContent = (PRESET_LABELS[key] || key) + " · " + key;
+      btn.textContent = PRESET_LABELS[key] || key;
       btn.addEventListener("click", function () {
         setStyleAndPreset(state.style, key, true);
       });
@@ -426,7 +429,7 @@
     document.querySelectorAll(".style-card").forEach(function (card) {
       card.setAttribute("aria-pressed", card.dataset.style === styleName ? "true" : "false");
     });
-    toneCountBadge.textContent = styleName === "cel" ? "严格 3 色" : "严格 2 色";
+    toneCountBadge.textContent = styleName === "cel" ? "3 色" : "2 色";
     renderPresetPills();
     syncSlidersToUI();
     if (triggerCompute) scheduleCompute(0, true);
@@ -865,20 +868,23 @@
   $("exportCollageBtn").addEventListener("click", exportCollage2x2);
   $("copyPngBtn").addEventListener("click", copyPosterToClipboard);
 
-  $("copyCliBtn").addEventListener("click", function () {
-    var txt = [
-      "git clone https://github.com/QIXIANG-258/cowboy_bebop_style.git",
-      "cd cowboy_bebop_style && pip install -r requirements.txt",
-      "python ui/server.py"
-    ].join("\n");
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(txt).then(function () {
-        showToast("已复制命令行指令");
-      }).catch(function () {
-        showToast("请手动选中复制");
-      });
-    }
-  });
+  var copyCliBtn = $("copyCliBtn");
+  if (copyCliBtn) {
+    copyCliBtn.addEventListener("click", function () {
+      var txt = [
+        "git clone https://github.com/QIXIANG-258/cowboy_bebop_style.git",
+        "cd cowboy_bebop_style && pip install -r requirements.txt",
+        "python ui/server.py"
+      ].join("\n");
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt).then(function () {
+          showToast("已复制命令行指令");
+        }).catch(function () {
+          showToast("请手动选中复制");
+        });
+      }
+    });
+  }
 
   /* ── Quiet daily-deduped visit ping to universe.qxtime.dev ── */
   (function pingVisit() {
@@ -900,7 +906,8 @@
   function initMotionObservers() {
     var cardGroups = [
       document.querySelectorAll(".cards-4 .bebop-reveal"),
-      document.querySelectorAll(".pipe-grid .bebop-reveal")
+      document.querySelectorAll(".pipe-grid .bebop-reveal"),
+      document.querySelectorAll(".tech-callout.bebop-reveal")
     ];
     var footerCowboy = $("footerCowboy");
 
