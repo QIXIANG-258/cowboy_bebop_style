@@ -18,10 +18,10 @@
   <meta property="og:image" content="https://bebop.qxtime.dev/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <script src="js/init.js?v=b9f145993a"></script>
-  <link rel="stylesheet" href="css/style.css?v=3dbae7520c">
+  <link rel="stylesheet" href="css/style.css?v=66d7943a35">
   <link rel="prefetch" href="js/bebop.worker.js?v=aa4c1306da" data-worker>
   <script defer src="js/bebop-engine.js?v=97d3c97d06"></script>
-  <script defer src="js/app.js?v=150a5b94dc"></script>
+  <script defer src="js/app.js?v=d2c0a407d1"></script>
 </head>
 <body>
   <a class="skip-link" href="#workshop">跳到丝网印工坊</a>
@@ -163,11 +163,17 @@
               <svg class="stage-reg bl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
               <svg class="stage-reg br" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
 
-              <div id="busyPill" class="busy-pill" aria-live="polite">印版计算中…</div>
+              <div id="busyPill" class="busy-pill" aria-live="polite">
+                <svg class="busy-pill__reg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
+                <span>印版计算中…</span>
+              </div>
 
               <div id="canvasFrame" class="canvas-frame" data-view="split">
                 <canvas id="origCanvas" width="853" height="1280" aria-label="原始照片预览"></canvas>
                 <canvas id="outCanvas" width="853" height="1280" aria-label="Bebop 1-bit 丝网印成品"></canvas>
+                <div class="squeegee-clip" aria-hidden="true">
+                  <div id="squeegeeBlade" class="squeegee-blade"></div>
+                </div>
                 <span class="split-badge split-badge--left">ORIG 原图</span>
                 <span class="split-badge split-badge--right">SILKSCREEN 成品</span>
                 <div id="splitCurtain" class="split-curtain" role="slider" tabindex="0" aria-label="拖动分屏对比线" aria-valuemin="0" aria-valuemax="100" aria-valuenow="28">
@@ -342,59 +348,83 @@
         </div>
 
         <div class="cards-4">
-          <button class="note-card" type="button" data-try-style="poster" data-try-sample="water_tower">
+          <button class="note-card bebop-reveal" type="button" data-try-style="poster" data-try-sample="water_tower">
             <div>
-              <div class="note-card__idx"><span>PLATE 01</span><span class="note-card__tag">2 色</span></div>
+              <div class="note-card__idx">
+                <span class="note-card__plate">
+                  <svg class="plate-reg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
+                  <span>PLATE 01</span>
+                </span>
+                <span class="note-card__tag">2 色</span>
+              </div>
               <h3 class="note-card__name">POSTER</h3>
               <div class="note-card__zh">双色界线 · 默认</div>
             </div>
             <p class="note-card__p">零额外描线，完全依靠黑与专色的平滑曲率分界勾勒轮廓。适合建筑、剪影、强几何画面。</p>
-            <span class="note-card__cta">→ 用「水塔」试印</span>
+            <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「水塔」试印</span>
           </button>
 
-          <button class="note-card" type="button" data-try-style="ink" data-try-sample="cat_wall">
+          <button class="note-card bebop-reveal" type="button" data-try-style="ink" data-try-sample="cat_wall">
             <div>
-              <div class="note-card__idx"><span>PLATE 02</span><span class="note-card__tag">2 色</span></div>
+              <div class="note-card__idx">
+                <span class="note-card__plate">
+                  <svg class="plate-reg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
+                  <span>PLATE 02</span>
+                </span>
+                <span class="note-card__tag">2 色</span>
+              </div>
               <h3 class="note-card__name">INK</h3>
               <div class="note-card__zh">硬边漫线</div>
             </div>
             <p class="note-card__p">在双色界线之上叠加 Di Zenzo 彩色梯度提取的稀疏长结构漫画线，胡须、轮廓与砖缝更利落。</p>
-            <span class="note-card__cta">→ 用「墙上猫」试印</span>
+            <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「墙上猫」试印</span>
           </button>
 
-          <button class="note-card" type="button" data-try-style="spotlight" data-try-sample="red_flower">
+          <button class="note-card bebop-reveal" type="button" data-try-style="spotlight" data-try-sample="red_flower">
             <div>
-              <div class="note-card__idx"><span>PLATE 03</span><span class="note-card__tag">2 色</span></div>
+              <div class="note-card__idx">
+                <span class="note-card__plate">
+                  <svg class="plate-reg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
+                  <span>PLATE 03</span>
+                </span>
+                <span class="note-card__tag">2 色</span>
+              </div>
               <h3 class="note-card__name">SPOTLIGHT</h3>
               <div class="note-card__zh">主体压黑</div>
             </div>
             <p class="note-card__p">浅景深与逆光主体专用：自动识别清晰焦平面与高彩主体，将虚化背景整体压成纯粹的黑幕。</p>
-            <span class="note-card__cta">→ 用「红花」试印</span>
+            <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「红花」试印</span>
           </button>
 
-          <button class="note-card" type="button" data-try-style="cel" data-try-sample="rooftop">
+          <button class="note-card bebop-reveal" type="button" data-try-style="cel" data-try-sample="rooftop">
             <div>
-              <div class="note-card__idx"><span>PLATE 04</span><span class="note-card__tag">3 色</span></div>
+              <div class="note-card__idx">
+                <span class="note-card__plate">
+                  <svg class="plate-reg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="23"/><line x1="1" y1="12" x2="23" y2="12"/></svg>
+                  <span>PLATE 04</span>
+                </span>
+                <span class="note-card__tag">3 色</span>
+              </div>
               <h3 class="note-card__name">CEL</h3>
               <div class="note-card__zh">三阶赛璐璐</div>
             </div>
             <p class="note-card__p">墨黑 + 深专色 + 亮高光三色平涂，复刻 90 年代手绘动画赛璐璐分格质感，保留高光体块。</p>
-            <span class="note-card__cta">→ 用「天台」试印</span>
+            <span class="note-card__cta"><span class="try-arrow" aria-hidden="true">→</span> 用「天台」试印</span>
           </button>
         </div>
 
         <div class="pipe-grid">
-          <article class="pipe-box">
+          <article class="pipe-box bebop-reveal">
             <span class="pipe-box__num">STEP 01</span>
             <h3 class="pipe-box__title">Lab Rolling Guidance 抽象去噪</h3>
             <p class="pipe-box__desc">在 CIE Lab 空间用 He &amp; Sun 快速彩色引导滤波迭代抹除地砖颗粒与散景碎点，同时精准回吸附真实物体色边。</p>
           </article>
-          <article class="pipe-box">
+          <article class="pipe-box bebop-reveal">
             <span class="pipe-box__num">STEP 02</span>
             <h3 class="pipe-box__title">Notan 双色界线 &amp; 均值曲率流</h3>
             <p class="pipe-box__desc">边缘加权去暗角消除天空假色带，双极性去孤岛/去针孔后做 SDF 均值曲率平滑，让 2 色分界像手工刻版般圆润。</p>
           </article>
-          <article class="pipe-box">
+          <article class="pipe-box bebop-reveal">
             <span class="pipe-box__num">STEP 03</span>
             <h3 class="pipe-box__title">连续场升采样 &amp; 0ms 专色分离</h3>
             <p class="pipe-box__desc">导出原寸 PNG 时对连续 SDF 场做双三次升采样再硬切 0.5，4K 同样无锯齿；分层掩码与油墨彻底解耦，换色 0ms。</p>
@@ -455,7 +485,7 @@ cd cowboy_bebop_style &amp;&amp; pip install -r requirements.txt
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <div>BEBOP // 1-BIT SILKSCREEN PRESS · v7.0 · <a href="https://universe.qxtime.dev/">universe.qxtime.dev</a> · <a href="https://github.com/QIXIANG-258/cowboy_bebop_style" target="_blank" rel="noopener noreferrer">Apache-2.0</a></div>
-      <div class="footer-signoff">SEE YOU SPACE COWBOY...</div>
+      <div id="footerCowboy" class="footer-signoff">SEE YOU SPACE COWBOY...</div>
     </div>
   </footer>
 

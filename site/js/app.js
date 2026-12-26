@@ -82,6 +82,25 @@
   var fileInput = $("fileInput");
   var themeToggle = $("themeToggle");
   var toastEl = $("toast");
+  var squeegeeBlade = $("squeegeeBlade");
+  var regLoadingTargets = document.querySelectorAll(".brand-stamp .reg-mark, #proofStage .stage-reg");
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function triggerSqueegee() {
+    if (!squeegeeBlade || prefersReducedMotion()) return;
+    squeegeeBlade.classList.remove("is-wiping");
+    void squeegeeBlade.offsetWidth;
+    squeegeeBlade.classList.add("is-wiping");
+  }
+
+  if (squeegeeBlade) {
+    squeegeeBlade.addEventListener("animationend", function () {
+      squeegeeBlade.classList.remove("is-wiping");
+    });
+  }
 
   var sliders = {
     shadow_bias:  { el: $("sShadow"),   val: $("vShadow"),   fmt: function (v) { return (v > 0 ? "+" : "") + v.toFixed(2); } },
@@ -186,6 +205,9 @@
     state.busy = flag;
     statusDot.classList.toggle("busy", flag);
     busyPill.classList.toggle("show", flag);
+    regLoadingTargets.forEach(function (el) {
+      el.classList.toggle("is-loading", flag);
+    });
   }
 
   function updateTelemetry() {
@@ -215,7 +237,9 @@
 
   /* ── Trigger Worker Compute (debounced for sliders) ── */
   var computeTimer = null;
-  function scheduleCompute(delayMs) {
+  var pendingWipe = false;
+  function scheduleCompute(delayMs, wantWipe) {
+    if (wantWipe) pendingWipe = true;
     clearTimeout(computeTimer);
     if (!delayMs) {
       runCompute();
@@ -236,6 +260,8 @@
     pendingCallbacks[id] = function (msg) {
       if (id !== pendingComputeId) return; // stale result superseded by newer tweak
       setBusy(false);
+      var shouldWipe = pendingWipe;
+      pendingWipe = false;
       if (!msg.ok) {
         telemetryText.textContent = "运算失败：" + msg.error;
         return;
@@ -248,6 +274,7 @@
       state.lastMs = msg.ms;
       renderColorized();
       updateTelemetry();
+      if (shouldWipe) triggerSqueegee();
     };
 
     worker.postMessage({
@@ -274,7 +301,7 @@
   /* ── Load Image Source (Sample or Local File) ── */
   var PREVIEW_MAX_DIM = 1080;
 
-  function ingestImageElement(img, name) {
+  function ingestImageElement(img, name, wantWipe) {
     var nw = img.naturalWidth || img.width;
     var nh = img.naturalHeight || img.height;
     if (!nw || !nh) return;
@@ -299,10 +326,10 @@
     var imgData = octx.getImageData(0, 0, pw, ph);
     state.previewRgba = new Uint8ClampedArray(imgData.data);
 
-    scheduleCompute(0);
+    scheduleCompute(0, !!wantWipe);
   }
 
-  function loadSample(sampleId, applyRecommended) {
+  function loadSample(sampleId, applyRecommended, wantWipe) {
     var info = SAMPLES[sampleId];
     if (!info) return;
     state.sampleId = sampleId;
@@ -321,7 +348,7 @@
     var img = new Image();
     img.decoding = "async";
     img.onload = function () {
-      ingestImageElement(img, sampleId);
+      ingestImageElement(img, sampleId, wantWipe !== false);
     };
     img.onerror = function () {
       setBusy(false);
@@ -344,7 +371,7 @@
     img.onload = function () {
       URL.revokeObjectURL(url);
       var stem = (file.name || "local").replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 32) || "photo";
-      ingestImageElement(img, stem);
+      ingestImageElement(img, stem, true);
       showToast("已载入本地照片（" + img.naturalWidth + "×" + img.naturalHeight + "）");
     };
     img.onerror = function () {
@@ -402,7 +429,7 @@
     toneCountBadge.textContent = styleName === "cel" ? "严格 3 色" : "严格 2 色";
     renderPresetPills();
     syncSlidersToUI();
-    if (triggerCompute) scheduleCompute(0);
+    if (triggerCompute) scheduleCompute(0, true);
   }
 
   /* ── Spot Color Swatches ── */
@@ -599,35 +626,39 @@
 
   function exportCollage2x2() {
     if (!state.levels) return;
-    var activeRgb = Engine.hexToRgb(state.spotHex);
-    var classic = [
-      [228, 108, 52],  // Spike
-      [224, 64, 160],  // Faye
-      [110, 154, 72],  // Jet
-      [232, 200, 88]   // Ed
-    ];
-    // Put current spot color in panel 1 if it isn't already Spike orange
-    var cols = [activeRgb];
-    for (var i = 0; i < classic.length && cols.length < 4; i++) {
-      var c = classic[i];
-      if (Math.abs(c[0] - activeRgb[0]) + Math.abs(c[1] - activeRgb[1]) + Math.abs(c[2] - activeRgb[2]) > 40) {
-        cols.push(c);
+    setBusy(true);
+    requestAnimationFrame(function () {
+      var activeRgb = Engine.hexToRgb(state.spotHex);
+      var classic = [
+        [228, 108, 52],  // Spike
+        [224, 64, 160],  // Faye
+        [110, 154, 72],  // Jet
+        [232, 200, 88]   // Ed
+      ];
+      // Put current spot color in panel 1 if it isn't already Spike orange
+      var cols = [activeRgb];
+      for (var i = 0; i < classic.length && cols.length < 4; i++) {
+        var c = classic[i];
+        if (Math.abs(c[0] - activeRgb[0]) + Math.abs(c[1] - activeRgb[1]) + Math.abs(c[2] - activeRgb[2]) > 40) {
+          cols.push(c);
+        }
       }
-    }
-    while (cols.length < 4) cols.push(classic[cols.length]);
+      while (cols.length < 4) cols.push(classic[cols.length]);
 
-    var dk = Engine.hexToRgb(state.darkHex);
-    var res = Engine.makeCollage2x2Rgba(state.levels, state.previewWidth, state.previewHeight, cols, state.style, dk);
-    var c = document.createElement("canvas");
-    c.width = res.width;
-    c.height = res.height;
-    c.getContext("2d").putImageData(new ImageData(res.rgba, res.width, res.height), 0, 0);
-    c.toBlob(function (blob) {
-      if (!blob) return;
-      var fn = "bebop-" + state.sourceName + "-collage2x2.png";
-      downloadBlob(blob, fn);
-      showToast("已导出 2×2 四色分格海报（" + res.width + "×" + res.height + "）");
-    }, "image/png");
+      var dk = Engine.hexToRgb(state.darkHex);
+      var res = Engine.makeCollage2x2Rgba(state.levels, state.previewWidth, state.previewHeight, cols, state.style, dk);
+      var c = document.createElement("canvas");
+      c.width = res.width;
+      c.height = res.height;
+      c.getContext("2d").putImageData(new ImageData(res.rgba, res.width, res.height), 0, 0);
+      c.toBlob(function (blob) {
+        setBusy(false);
+        if (!blob) return;
+        var fn = "bebop-" + state.sourceName + "-collage2x2.png";
+        downloadBlob(blob, fn);
+        showToast("已导出 2×2 四色分格海报（" + res.width + "×" + res.height + "）");
+      }, "image/png");
+    });
   }
 
   function copyPosterToClipboard() {
@@ -657,15 +688,37 @@
 
   themeToggle.addEventListener("click", function () {
     var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem("qx_bebop_theme", next); } catch (_) {}
-    syncThemeButton();
+    var apply = function () {
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("qx_bebop_theme", next); } catch (_) {}
+      syncThemeButton();
+    };
+    if (!document.startViewTransition || prefersReducedMotion()) {
+      apply();
+      return;
+    }
+    var rect = themeToggle.getBoundingClientRect();
+    var x = rect.left + rect.width / 2;
+    var y = rect.top + rect.height / 2;
+    var maxR = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+    var rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--vt-x", x.toFixed(1) + "px");
+    rootStyle.setProperty("--vt-y", y.toFixed(1) + "px");
+    rootStyle.setProperty("--vt-r", Math.ceil(maxR) + "px");
+    try {
+      document.startViewTransition(apply);
+    } catch (_) {
+      apply();
+    }
   });
 
   /* ── Wire Up All Events ── */
   document.querySelectorAll(".sample-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      loadSample(btn.dataset.sample, true);
+      loadSample(btn.dataset.sample, true, true);
     });
   });
 
@@ -679,14 +732,14 @@
     card.addEventListener("click", function () {
       var st = card.dataset.tryStyle;
       var smp = card.dataset.trySample;
-      if (smp) {
-        loadSample(smp, false);
-      }
       if (st) {
-        setStyleAndPreset(st, null, true);
+        setStyleAndPreset(st, null, !smp);
+      }
+      if (smp) {
+        loadSample(smp, false, true);
       }
       var ws = $("workshop");
-      if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (ws) ws.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
     });
   });
 
@@ -700,13 +753,13 @@
       document.querySelectorAll(".preset-pill").forEach(function (p) {
         p.setAttribute("aria-pressed", "false");
       });
-      scheduleCompute(140);
+      scheduleCompute(140, false);
     });
   });
 
   chkInvert.addEventListener("change", function () {
     state.invert = chkInvert.checked;
-    scheduleCompute(0);
+    scheduleCompute(0, true);
   });
 
   $("resetBtn").addEventListener("click", function () {
@@ -843,6 +896,52 @@
     } catch (_) {}
   })();
 
+  /* ── M4 & M5: One-shot Scroll Reveals & Footer Cowboy Typewriter ── */
+  function initMotionObservers() {
+    var cardGroups = [
+      document.querySelectorAll(".cards-4 .bebop-reveal"),
+      document.querySelectorAll(".pipe-grid .bebop-reveal")
+    ];
+    var footerCowboy = $("footerCowboy");
+
+    if (!("IntersectionObserver" in window) || prefersReducedMotion()) {
+      cardGroups.forEach(function (list) {
+        list.forEach(function (el) { el.classList.add("is-visible"); });
+      });
+      if (footerCowboy) footerCowboy.classList.add("is-visible");
+      return;
+    }
+
+    var revealIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-visible");
+        revealIO.unobserve(entry.target);
+      });
+    }, { threshold: 0.12 });
+
+    cardGroups.forEach(function (list) {
+      list.forEach(function (el, idx) {
+        if (!el.style.getPropertyValue("--stagger-delay")) {
+          el.style.setProperty("--stagger-delay", (idx * 45) + "ms");
+        }
+        revealIO.observe(el);
+      });
+    });
+
+    if (footerCowboy) {
+      var footerTarget = footerCowboy.closest(".site-footer") || footerCowboy.parentElement || footerCowboy;
+      var cowboyIO = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          footerCowboy.classList.add("is-visible");
+          cowboyIO.unobserve(footerTarget);
+        });
+      }, { threshold: 0.1 });
+      cowboyIO.observe(footerTarget);
+    }
+  }
+
   /* ── Boot ── */
   buildSwatches();
   setSplitPct(28);
@@ -850,5 +949,6 @@
   syncThemeButton();
   setStyleAndPreset("poster", "clean", false);
   selectSpotById("spike", false);
-  loadSample("water_tower", false);
+  initMotionObservers();
+  loadSample("water_tower", false, false);
 })();
