@@ -18,7 +18,7 @@
   <meta property="og:image" content="https://bebop.qxtime.dev/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <script src="js/init.js?v=b9f145993a"></script>
-  <link rel="stylesheet" href="css/style.css?v=81ae789438">
+  <link rel="stylesheet" href="css/style.css?v=3dbae7520c">
   <link rel="prefetch" href="js/bebop.worker.js?v=aa4c1306da" data-worker>
   <script defer src="js/bebop-engine.js?v=97d3c97d06"></script>
   <script defer src="js/app.js?v=150a5b94dc"></script>
@@ -177,15 +177,6 @@
 
               <div class="drop-veil" aria-hidden="true">松手即刻制版 · 零上传本地运算</div>
             </div>
-
-            <div class="proof-footer">
-              <div class="export-actions">
-                <button id="exportPngBtn" class="btn-primary" type="button">↓ 导出原寸 PNG</button>
-                <button id="exportCollageBtn" class="btn-secondary" type="button">⊞ 导出 2×2 四色拼图</button>
-                <button id="copyPngBtn" class="btn-secondary" type="button">复制成品</button>
-              </div>
-              <span class="kbd-hint">按住 <kbd>Space</kbd> 临时看原图</span>
-            </div>
           </div>
 
           <!-- Right: 2-Tier Silkscreen Control Rack -->
@@ -326,6 +317,16 @@
               </div>
             </details>
           </aside>
+
+          <!-- Full-Width Export & Shortcut Bar spanning both columns -->
+          <div class="proof-footer proof-footer--full">
+            <div class="export-actions">
+              <button id="exportPngBtn" class="btn-primary" type="button">↓ 导出原寸 PNG</button>
+              <button id="exportCollageBtn" class="btn-secondary" type="button">⊞ 导出 2×2 四色拼图</button>
+              <button id="copyPngBtn" class="btn-secondary" type="button">复制成品</button>
+            </div>
+            <span class="kbd-hint">按住 <kbd>Space</kbd> 临时看原图</span>
+          </div>
         </div>
       </div>
     </section>
@@ -409,7 +410,7 @@
             <div class="kicker"><span class="kicker__bar" aria-hidden="true"></span><span>PYTHON CLI // BATCH PRESS</span></div>
             <h2 class="band-title">需要 4K 整夹批处理或本地桌面 Web UI？</h2>
           </div>
-          <p class="band-sub">网页端与开源仓库共用同一套 v7 核心数学管线（经实测四风格像素一致率 97.2%–99.8%）。</p>
+          <p class="band-sub">网页端与开源仓库共用同套 v7 数学管线（实测四风格像素一致率 97.2%–99.8%）。</p>
         </div>
 
         <div class="cli-grid">
