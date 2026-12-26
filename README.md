@@ -2,9 +2,16 @@
 
 把照片变成干净、锐利的《星际牛仔》（Cowboy Bebop）风格 **1-bit 双色海报**（以及可选的 **3-tone 赛璐璐分格**）。
 
+[![在线免装工坊](https://img.shields.io/badge/在线工坊-bebop.qxtime.dev-E46C34)](https://bebop.qxtime.dev/) · `v7` · Apache-2.0 · 纯本地运行零上传
+
+> **免安装直接体验**：打开 [**https://bebop.qxtime.dev/**](https://bebop.qxtime.dev/) —— 将同源 v7 核心管线完整移植到纯浏览器 **Web Worker**，照片全程在你的浏览器本地实时计算、**零上传**，支持 0ms 专色套印换色、原寸无损导出与 2×2 四色海报拼图。
+
 ![效果墙](examples/wall.png)
 
 ## 快速开始
+
+- **方式 A · 浏览器即开即用**：直接访问 [https://bebop.qxtime.dev/](https://bebop.qxtime.dev/)（免装 Python，离线纯前端 Web Worker 运算）
+- **方式 B · 本地 Python 桌面界面 / 4K 批处理**：
 
 ```bash
 pip install -r requirements.txt
@@ -66,14 +73,18 @@ python cowboy1bit.py --batch sample --outdir out --style poster --color spike
 
 ---
 
-## 三、本地网页操作界面（Web UI）
+## 三、在线免装工坊（`site/`）与本地网页界面（`ui/`）
 
-`ui/` 提供免构建、零 Node 依赖的暗房风格网页界面（架构与快捷键详见 [ui/README.md](ui/README.md)）：
+仓库同时提供两套界面，共用同一套 v7 核心数学管线：
 
-- **0ms 实时换色**：后端解耦分层掩码与调色板着色，点击色块、输入 `#hex`、拖取色器或切换暗部底色全部在浏览器端即时重绘，不触发后端重算。
-- **一屏零滚动布局**：单行横向样片带 + 2×2 风格网格 + 8 列色块一排，全部常用参数同屏可见。
-- **暗房检视体验**：滚轮缩放 / 拖拽平移 / 双击 1:1、深灰/棋盘格/浅灰三种画布衬底（防纯黑海报融边）、全区域点击/拖拽对比、按住 `Space` 临时看原图。
-- **高效导出**：默认输出无损索引色 PNG（体积缩小 5~10 倍，像素 100% 精确）、可选导出尺寸、一键复制图片到剪贴板，以及一键生成 **2×2 星际牛仔四色分格海报**（`examples/collage.png`）。
+- **在线纯前端工坊（[`site/`](site/) → [https://bebop.qxtime.dev/](https://bebop.qxtime.dev/)）**：
+  - 将 `bebop_core.py` 完整移植为纯 JavaScript 引擎（`site/js/bebop-engine.js` + `bebop.worker.js`），零服务器、零上传，四风格与 Python 版像素一致率达 **97.2%–99.8%**；
+  - 支持 0ms 专色换色、纸本 / 暗房双主题切换、拖拽对比与 2×2 四色海报导出，经 `wrangler.jsonc` 托管于 Cloudflare Workers Builds。
+- **本地 Python 暗房界面（[`ui/`](ui/)，详见 [ui/README.md](ui/README.md)）**：
+  - **0ms 实时换色**：后端解耦分层掩码与调色板着色，点击色块、输入 `#hex`、拖取色器或切换暗部底色全部在浏览器端即时重绘，不触发后端重算。
+  - **一屏零滚动布局**：单行横向样片带 + 2×2 风格网格 + 8 列色块一排，全部常用参数同屏可见。
+  - **暗房检视体验**：滚轮缩放 / 拖拽平移 / 双击 1:1、深灰/棋盘格/浅灰三种画布衬底（防纯黑海报融边）、全区域点击/拖拽对比、按住 `Space` 临时看原图。
+  - **高效导出**：默认输出无损索引色 PNG（体积缩小 5~10 倍，像素 100% 精确）、可选导出尺寸、一键复制图片到剪贴板，以及一键生成 **2×2 星际牛仔四色分格海报**（`examples/collage.png`）。
 
 ![新版 Web UI 主界面](docs/screenshot.jpg)
 
@@ -93,6 +104,15 @@ cowboy_bebop_style/
 ├── scripts/
 │   ├── verify.py          # 全量自动化验证（色数 / 确定性 / 像素级分辨率不变性 / 单调性 / 索引色 / 拼图）
 │   └── make_examples.py   # 一键重生成 examples/ 成品、四风格对照、海报墙与四格拼图
+├── wrangler.jsonc         # Cloudflare Workers 静态工坊部署配置（bebop.qxtime.dev）
+├── site/                  # 纯浏览器在线工坊（https://bebop.qxtime.dev/，零上传）
+│   ├── index.html         # 丝网印工坊主页面（纸本 / 暗房双主题）
+│   ├── 404.html / _headers / robots.txt / sitemap.xml / manifest.webmanifest
+│   ├── css/style.css      # Blue Note × Saul Bass 丝网印视觉样式
+│   ├── js/bebop-engine.js # v7 算法纯 JS 完整移植版（与 Python 版像素一致率 97.2%–99.8%）
+│   ├── js/bebop.worker.js # Web Worker 后台计算线程（零卡顿主线程）
+│   ├── js/app.js / init.js # 交互控制、0ms 专色重绘与 2×2 拼图导出
+│   └── samples/           # 在线工坊内置轻量 WebP 样片
 ├── ui/
 │   ├── server.py          # 本地 HTTP 服务（分层缓存 / 索引色 PNG / /api/collage / /favicon.ico）
 │   ├── index.html         # 操作界面页面

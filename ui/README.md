@@ -2,6 +2,8 @@
 
 给 `bebop_core` / `cowboy1bit` 引擎配套的本地暗房操作界面：拖图、调参、0ms 实时换色、缩放检视、全区域对比、一键复制剪贴板与导出 2×2 四格海报。
 
+> 如果不想安装 Python 环境，可直接访问同源纯前端 Web Worker 在线版：[**https://bebop.qxtime.dev/**](https://bebop.qxtime.dev/)（源码见仓库根目录 `site/`，同样全程本地计算、零上传）。
+
 ## 启动
 
 双击 **`ui/启动界面.bat`**，浏览器会自动打开 `http://127.0.0.1:8765/`。
